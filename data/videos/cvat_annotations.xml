@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<annotations>
+  <version>1.1</version>
+  <meta>
+    <task>
+      <name>Surveillance_Routiere_Mali_MVP_Casque</name>
+      <mode>interpolation</mode>
+      <labels>
+        <label>
+          <name>motorcycle_no_helmet</name>
+          <type>rectangle</type>
+        </label>
+        <label>
+          <name>motorcycle_helmet</name>
+          <type>rectangle</type>
+        </label>
+        <label>
+          <name>license_plate</name>
+          <type>rectangle</type>
+        </label>
+      </labels>
+    </task>
+  </meta>
+  <track id="1" label="motorcycle_no_helmet" source="ground_truth_mvp">
+    <box frame="0" outside="0" occluded="0" keyframe="1" xtl="380.0" ytl="180.0" xbr="780.0" ybr="660.0" z_order="0">
+      <attribute name="video">01_bamako_sans_casque_nominal.mp4</attribute>
+      <attribute name="condition">jour_nominal</attribute>
+      <attribute name="plate">AB 412 CD</attribute>
+      <attribute name="has_violation">True</attribute>
+    </box>
+  </track>
+  <track id="1" label="motorcycle_helmet" source="ground_truth_mvp">
+    <box frame="0" outside="0" occluded="0" keyframe="1" xtl="380.0" ytl="180.0" xbr="780.0" ybr="660.0" z_order="0">
+      <attribute name="video">02_bamako_avec_casque_conforme.mp4</attribute>
+      <attribute name="condition">casque_conforme</attribute>
+      <attribute name="plate">BK 8821 MD</attribute>
+      <attribute name="has_violation">False</attribute>
+    </box>
+  </track>
+  <track id="1" label="motorcycle_no_helmet" source="ground_truth_mvp">
+    <box frame="0" outside="0" occluded="0" keyframe="1" xtl="380.0" ytl="180.0" xbr="780.0" ybr="660.0" z_order="0">
+      <attribute name="video">03_bamako_poussiere_sans_casque.mp4</attribute>
+      <attribute name="condition">poussiere_contre_jour</attribute>
+      <attribute name="plate">SG 2094 MD</attribute>
+      <attribute name="has_violation">True</attribute>
+    </box>
+  </track>
+  <track id="1" label="motorcycle_helmet" source="ground_truth_mvp">
+    <box frame="0" outside="0" occluded="0" keyframe="1" xtl="380.0" ytl="180.0" xbr="780.0" ybr="660.0" z_order="0">
+      <attribute name="video">04_bamako_nuit_cas_limite.mp4</attribute>
+      <attribute name="condition">nuit_faible_luminosite</attribute>
+      <attribute name="plate">KY 5103 MD</attribute>
+      <attribute name="has_violation">False</attribute>
+    </box>
+  </track>
+</annotations>

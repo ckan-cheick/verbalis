@@ -1,0 +1,32 @@
+# Configuration reverse-proxy HTTPS automatique (Caddy) pour Siraba
+# Remplacez siraba.exemple.ml par votre nom de domaine public.
+
+{$SIRABA_DOMAIN:localhost} {
+    encode gzip zstd
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "geolocation=(), microphone=(), camera=(self)"
+        -Server
+    }
+
+    # Flux temps réel SSE : désactiver la mise en tampon pour une latence minimale
+    handle /api/live/events/* {
+        reverse_proxy api:8000 {
+            flush_interval -1
+        }
+    }
+
+    # API Django REST Framework
+    handle /api/* {
+        reverse_proxy api:8000
+    }
+
+    # Frontend Next.js
+    handle {
+        reverse_proxy web:3000
+    }
+}

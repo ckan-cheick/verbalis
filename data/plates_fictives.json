@@ -1,0 +1,1367 @@
+{
+  "disclaimer": "DONNÉES FICTIVES UNIQUEMENT — BASE SYNTHÉTIQUE DE DÉMONSTRATION (AUCUN PROPRIÉTAIRE OU VÉHICULE RÉEL)",
+  "generated_at": "2026-12-21T07:00:00Z",
+  "country": "ML",
+  "records": [
+    {
+      "plate_number": "AB 412 CD",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Jakarta Haojue 110cc",
+      "color": "Rouge",
+      "year": 2023,
+      "registration_region": "BKO A4",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Moussa Diarra",
+        "address": "Rue 312, Quartier Lafiabougou (adresse fictive)",
+        "commune": "Commune IV, Bamako",
+        "phone_synthetic": "+223 00 00 01 01",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Véhicule de test nominal — scénario absence de casque de jour.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0001",
+          "issuer": "[FICTIF] CNAR Assurances",
+          "issued_at": "2026-07-15",
+          "expires_at": "2027-07-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0001",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2023-0001",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2023-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "BK 8821 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Sanili Djakarta 125cc",
+      "color": "Noir / Bleu",
+      "year": 2021,
+      "registration_region": "BKO A3",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Aminata Traoré",
+        "address": "Avenue de l'OUA, Badalabougou (adresse fictive)",
+        "commune": "Commune V, Bamako",
+        "phone_synthetic": "+223 00 00 01 02",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Véhicule de test conforme — conducteur avec casque.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0002",
+          "issuer": "[FICTIF] Saham Mali",
+          "issued_at": "2026-08-15",
+          "expires_at": "2027-08-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0002",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2021-0002",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2021-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "SG 2094 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "TVS Apache RTR 160",
+      "color": "Gris métallisé",
+      "year": 2022,
+      "registration_region": "BKO A5",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Ibrahim Coulibaly",
+        "address": "Secteur Kalabancoro Plateau (adresse fictive)",
+        "commune": "Kati / Périphérie Bamako",
+        "phone_synthetic": "+223 00 00 01 03",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Véhicule de test — scénario poussière / contre-jour.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0003",
+          "issuer": "[FICTIF] Lafia Assurances",
+          "issued_at": "2025-12-19",
+          "expires_at": "2026-12-18",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Assurance RC en délai de grâce de synchronisation (7 j)."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0003",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2022-0003",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2022-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "KY 5103 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Yamaha Crypton 110",
+      "color": "Bleu nuit",
+      "year": 2020,
+      "registration_region": "BKO A2",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Fatoumata Sidibé",
+        "address": "Quinzambougou, Rue 48 (adresse fictive)",
+        "commune": "Commune II, Bamako",
+        "phone_synthetic": "+223 00 00 01 04",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Véhicule de test — cas limite nuit / casque noir mat.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0004",
+          "issuer": "[FICTIF] Nsia Assurances Mali",
+          "issued_at": "2025-10-01",
+          "expires_at": "2026-09-30",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Assurance RC expirée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0004",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-01-01",
+          "expires_at": "2026-10-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale 2026 expirée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2020-0004",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2020-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "CD 785 EF",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "KTM Bajaj Boxer 150",
+      "color": "Rouge bordeaux",
+      "year": 2024,
+      "registration_region": "BKO A1",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Boubacar Keïta",
+        "address": "Korofina Nord, Rue 104 (adresse fictive)",
+        "commune": "Commune I, Bamako",
+        "phone_synthetic": "+223 00 00 01 05",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0005",
+          "issuer": "[FICTIF] CNAR Assurances",
+          "issued_at": "2025-10-16",
+          "expires_at": "2026-10-15",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Assurance RC expirée — scénario de démonstration alerte documentaire."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0005",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2024-0005",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2024-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "ML 309 BK",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Haojue Lucky 115",
+      "color": "Blanc",
+      "year": 2023,
+      "registration_region": "BKO A6",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Mariam Koné",
+        "address": "Sogoniko, Rue 22 (adresse fictive)",
+        "commune": "Commune VI, Bamako",
+        "phone_synthetic": "+223 00 00 01 06",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0006",
+          "issuer": "[FICTIF] Saham Mali",
+          "issued_at": "2026-01-04",
+          "expires_at": "2027-01-03",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Assurance RC expirant sous 15 jours."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0006",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2023-0006",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2023-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "EF 621 GH",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Sanili 110cc Standard",
+      "color": "Noir",
+      "year": 2022,
+      "registration_region": "BKO A3",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Seydou Sangaré",
+        "address": "N'Tomikorobougou (adresse fictive)",
+        "commune": "Commune III, Bamako",
+        "phone_synthetic": "+223 00 00 01 07",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0007",
+          "issuer": "[FICTIF] Lafia Assurances",
+          "issued_at": "2026-07-15",
+          "expires_at": "2027-07-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0007",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2022-0007",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2022-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "BK 1402 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Honda Ace CB125",
+      "color": "Vert foncé",
+      "year": 2019,
+      "registration_region": "BKO A4",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Oumar Cissé",
+        "address": "Hamdallaye ACI 2000 (adresse fictive)",
+        "commune": "Commune IV, Bamako",
+        "phone_synthetic": "+223 00 00 01 08",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0008",
+          "issuer": "[FICTIF] Nsia Assurances Mali",
+          "issued_at": "2026-08-15",
+          "expires_at": "2027-08-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "VT-CNT-2026-0008",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": "2025-08-21",
+          "expires_at": "2026-08-20",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique périodique expirée."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0008",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2019-0008",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2019-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "GH 904 JK",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Apsonic Aloba 125",
+      "color": "Jaune",
+      "year": 2024,
+      "registration_region": "BKO A5",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Kadiatou Dembélé",
+        "address": "Baco-Djicoroni Golf (adresse fictive)",
+        "commune": "Commune V, Bamako",
+        "phone_synthetic": "+223 00 00 01 09",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0009",
+          "issuer": "[FICTIF] CNAR Assurances",
+          "issued_at": "2026-09-15",
+          "expires_at": "2027-09-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0009",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2024-0009",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2024-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "SK 7712 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "TVS Star HLX 125",
+      "color": "Rouge",
+      "year": 2021,
+      "registration_region": "SKO C01",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Modibo Touré",
+        "address": "Quartier Faladiè SEMA (adresse fictive)",
+        "commune": "Commune VI, Bamako",
+        "phone_synthetic": "+223 00 00 01 10",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0010",
+          "issuer": "[FICTIF] Saham Mali",
+          "issued_at": "2026-10-15",
+          "expires_at": "2027-10-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0010",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2021-0010",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2021-03-10",
+          "expires_at": null,
+          "admin_status": "OPPOSITION",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Opposition administrative / gage inscrit au registre fictif."
+        }
+      ]
+    },
+    {
+      "plate_number": "JK 118 LM",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Yamaha YBR 125",
+      "color": "Gris anthracite",
+      "year": 2023,
+      "registration_region": "BKO A2",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Awa Camara",
+        "address": "Hippodrome, Rue 215 (adresse fictive)",
+        "commune": "Commune II, Bamako",
+        "phone_synthetic": "+223 00 00 01 11",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0011",
+          "issuer": "[FICTIF] Lafia Assurances",
+          "issued_at": "2025-12-20",
+          "expires_at": "2026-12-19",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Assurance RC en délai de grâce de synchronisation (7 j)."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0011",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2023-0011",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2023-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "MP 3389 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Bajaj Discover 125",
+      "color": "Bleu",
+      "year": 2020,
+      "registration_region": "MOP C02",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Lassina Diallo",
+        "address": "Sébénicoro, Rue 540 (adresse fictive)",
+        "commune": "Commune IV, Bamako",
+        "phone_synthetic": "+223 00 00 01 12",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0012",
+          "issuer": "[FICTIF] Nsia Assurances Mali",
+          "issued_at": "2026-06-15",
+          "expires_at": "2027-06-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0012",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2020-0012",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2026-08-10",
+          "expires_at": "2026-11-10",
+          "admin_status": "PROVISIONAL",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise provisoire (WW) expirée."
+        }
+      ]
+    },
+    {
+      "plate_number": "LM 542 NP",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Haojue KA 150",
+      "color": "Noir mat",
+      "year": 2024,
+      "registration_region": "BKO A6",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Rokia Doumbia",
+        "address": "Magnambougou Projet (adresse fictive)",
+        "commune": "Commune VI, Bamako",
+        "phone_synthetic": "+223 00 00 01 13",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0013",
+          "issuer": "[FICTIF] CNAR Assurances",
+          "issued_at": "2026-07-15",
+          "expires_at": "2027-07-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0013",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2024-0013",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2024-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "BK 4620 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Jakarta Sanya 110",
+      "color": "Orange",
+      "year": 2022,
+      "registration_region": "BKO A1",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Mamadou Samaké",
+        "address": "Banconi Salembougou (adresse fictive)",
+        "commune": "Commune I, Bamako",
+        "phone_synthetic": "+223 00 00 01 14",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0014",
+          "issuer": "[FICTIF] Saham Mali",
+          "issued_at": "2026-08-15",
+          "expires_at": "2027-08-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0014",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2022-0014",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2022-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "NP 873 QR",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Suzuki AX100",
+      "color": "Argent",
+      "year": 2021,
+      "registration_region": "BKO A3",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Bintou Sacko",
+        "address": "Point G, Avenue des Cliniques (adresse fictive)",
+        "commune": "Commune III, Bamako",
+        "phone_synthetic": "+223 00 00 01 15",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0015",
+          "issuer": "[FICTIF] Lafia Assurances",
+          "issued_at": "2026-09-15",
+          "expires_at": "2027-09-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0015",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-01-01",
+          "expires_at": "2026-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale arrivant à échéance fin d'année."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2021-0015",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2021-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "BK 9154 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Sanili Super 125",
+      "color": "Rouge vif",
+      "year": 2023,
+      "registration_region": "BKO A5",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Drissa Berthé",
+        "address": "Sabalibougou (adresse fictive)",
+        "commune": "Commune V, Bamako",
+        "phone_synthetic": "+223 00 00 01 16",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0016",
+          "issuer": "[FICTIF] Nsia Assurances Mali",
+          "issued_at": "2026-10-15",
+          "expires_at": "2027-10-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0016",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2023-0016",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2023-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "QR 205 ST",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Kymco Agility 125",
+      "color": "Gris clair",
+      "year": 2024,
+      "registration_region": "BKO A4",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Salif Maïga",
+        "address": "Djicoroni Para (adresse fictive)",
+        "commune": "Commune IV, Bamako",
+        "phone_synthetic": "+223 00 00 01 17",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0017",
+          "issuer": "[FICTIF] CNAR Assurances",
+          "issued_at": "2026-11-15",
+          "expires_at": "2027-11-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0017",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2024-0017",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2024-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "SG 6821 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "TVS Neo NX 110",
+      "color": "Bleu ciel",
+      "year": 2021,
+      "registration_region": "SEG C01",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Aïssata Togola",
+        "address": "Missira, Rue 18 (adresse fictive)",
+        "commune": "Commune II, Bamako",
+        "phone_synthetic": "+223 00 00 01 18",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0018",
+          "issuer": "[FICTIF] Saham Mali",
+          "issued_at": "2026-06-15",
+          "expires_at": "2027-06-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "VT-CNT-2026-0018",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": "2026-07-15",
+          "expires_at": "2027-07-15",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique volontaire valide."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0018",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2021-0018",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2021-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "ST 459 UV",
+      "plate_format": "MALI_NEW",
+      "vehicle_type": "MOTO",
+      "brand_model": "Bajaj Boxer BM150",
+      "color": "Noir",
+      "year": 2022,
+      "registration_region": "BKO A6",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Yacouba Bagayoko",
+        "address": "Yirimadio 1008 logements (adresse fictive)",
+        "commune": "Commune VI, Bamako",
+        "phone_synthetic": "+223 00 00 01 19",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0019",
+          "issuer": "[FICTIF] Lafia Assurances",
+          "issued_at": "2026-07-15",
+          "expires_at": "2027-07-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0019",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2022-0019",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2022-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    },
+    {
+      "plate_number": "KK 3047 MD",
+      "plate_format": "MALI_CLASSIC",
+      "vehicle_type": "MOTO",
+      "brand_model": "Haojue DR160",
+      "color": "Vert olive",
+      "year": 2023,
+      "registration_region": "KOU C03",
+      "is_synthetic": true,
+      "owner": {
+        "full_name": "[FICTIF] Djénéba Fofana",
+        "address": "Torokorobougou (adresse fictive)",
+        "commune": "Commune V, Bamako",
+        "phone_synthetic": "+223 00 00 01 20",
+        "is_synthetic": true
+      },
+      "notes": "[FICTIF] Données synthétiques pour démonstration.",
+      "documents": [
+        {
+          "doc_type": "INSURANCE",
+          "reference_number": "POL-FVA-2026-0020",
+          "issuer": "[FICTIF] Nsia Assurances Mali",
+          "issued_at": "2026-08-15",
+          "expires_at": "2027-08-14",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "FVA-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Police d'assurance RC (CIMA) simulée."
+        },
+        {
+          "doc_type": "TECHNICAL_INSPECTION",
+          "reference_number": "",
+          "issuer": "[FICTIF] CNT Bamako",
+          "issued_at": null,
+          "expires_at": null,
+          "admin_status": "NOT_APPLICABLE",
+          "grace_days": 7,
+          "source_system": "CNT-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Visite technique non applicable pour cette catégorie deux-roues (démo)."
+        },
+        {
+          "doc_type": "VIGNETTE",
+          "reference_number": "VIG-DGI-2027-0020",
+          "issuer": "[FICTIF] DGI Mali",
+          "issued_at": "2026-12-01",
+          "expires_at": "2027-12-31",
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DGI-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Vignette fiscale simulée."
+        },
+        {
+          "doc_type": "REGISTRATION_CARD",
+          "reference_number": "CG-DNR-2023-0020",
+          "issuer": "[FICTIF] DNR",
+          "issued_at": "2023-03-10",
+          "expires_at": null,
+          "admin_status": "ACTIVE",
+          "grace_days": 7,
+          "source_system": "DNR-MALI-SIMULE",
+          "is_synthetic": true,
+          "notes": "[FICTIF] Carte grise permanente simulée."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+# Surcharge Docker Compose pour un déploiement de production HTTPS (Caddy)
+# Usage :
+#   cp deploy/.env.prod.example .env.prod
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file .env.prod up -d --build
+
+services:
+  postgres:
+    ports: !reset []
+
+  minio:
+    ports: !reset []
+
+  api:
+    ports: !reset []
+    environment:
+      DJANGO_DEBUG: "False"
+      DEMO_MODE: "false"
+      DEMO_SHOW_TOTP_HELPER: "false"
+      LOGIN_MAX_FAILED_ATTEMPTS: "5"
+      LOGIN_LOCKOUT_MINUTES: "15"
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 8 --timeout 120"
+
+  web:
+    ports: !reset []
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_DEMO_MODE: "false"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: sr-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SIRABA_DOMAIN: ${SIRABA_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+
+volumes:
+  caddy_data:
+  caddy_config:

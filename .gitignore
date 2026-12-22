@@ -1,0 +1,39 @@
+# Secrets & environment files
+.env
+.env.prod
+.env.local
+.env.*.local
+!.env.example
+!deploy/.env.prod.example
+
+# Python & Django
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+backend/api/staticfiles/
+*.sqlite3
+
+# Next.js & Node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Large binary assets & ephemeral runtime files
+data/models/*.onnx
+data/geo/*.pmtiles
+data/live/
+data/videos/uploads/
+
+# OS & editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

@@ -1,0 +1,50 @@
+{
+  "disclaimer": "Vérité terrain du jeu de test MVP (scènes Bamako synthétiques + plaques fictives).",
+  "generated_at": "2026-12-21T07:15:00Z",
+  "videos": [
+    {
+      "filename": "01_bamako_sans_casque_nominal.mp4",
+      "condition": "jour_nominal",
+      "condition_label": "Jour ensoleillé (nominal)",
+      "label": "Bamako — Sans casque (jour nominal)",
+      "has_no_helmet_violation": true,
+      "plate_number": "AB 412 CD",
+      "description": "Moto Jakarta rouge circulant de jour sans casque (scénario nominal de démonstration).",
+      "edge_case_note": "",
+      "track_id": 1
+    },
+    {
+      "filename": "02_bamako_avec_casque_conforme.mp4",
+      "condition": "casque_conforme",
+      "condition_label": "Conducteur conforme (casque blanc)",
+      "label": "Bamako — Avec casque blanc (conforme)",
+      "has_no_helmet_violation": false,
+      "plate_number": "BK 8821 MD",
+      "description": "Moto 125cc circulant avec un casque intégral blanc — ne doit pas générer de faux positif.",
+      "edge_case_note": "",
+      "track_id": 1
+    },
+    {
+      "filename": "03_bamako_poussiere_sans_casque.mp4",
+      "condition": "poussiere_contre_jour",
+      "condition_label": "Poussière d'Harmattan & contre-jour",
+      "label": "Bamako — Sans casque duo (poussière)",
+      "has_no_helmet_violation": true,
+      "plate_number": "SG 2094 MD",
+      "description": "Deux occupants sans casque dans la brume d'Harmattan (contre-jour).",
+      "edge_case_note": "Brume poussiéreuse d'Harmattan réduisant le contraste de la plaque et des silhouettes.",
+      "track_id": 1
+    },
+    {
+      "filename": "04_bamako_nuit_cas_limite.mp4",
+      "condition": "nuit_faible_luminosite",
+      "condition_label": "Nuit / Casque noir mat (cas limite)",
+      "label": "Bamako — Casque noir mat (nuit, cas limite)",
+      "has_no_helmet_violation": false,
+      "plate_number": "KY 5103 MD",
+      "description": "Cas limite documenté : conducteur portant un casque noir mat de nuit sous lampadaires.",
+      "edge_case_note": "Confusion connue entre casque noir mat et chevelure sous faible luminosité.",
+      "track_id": 1
+    }
+  ]
+}

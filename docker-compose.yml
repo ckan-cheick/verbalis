@@ -1,0 +1,97 @@
+name: siraba
+
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    container_name: sr-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-surveillance}
+      POSTGRES_USER: ${POSTGRES_USER:-surveillance}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-surveillance_mvp_pg_2026}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5440}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-surveillance} -d ${POSTGRES_DB:-surveillance}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: sr-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin_mvp_2026}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+  api:
+    image: siraba-api:latest
+    build:
+      context: ./backend/api
+    container_name: sr-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/api:/app
+      - ./data:/data
+    command: >
+      sh -c "python manage.py makemigrations accounts cameras registry audit dossiers --noinput &&
+             python manage.py migrate --noinput &&
+             python manage.py init_mvp &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 8 --timeout 120"
+
+  worker:
+    image: siraba-worker:latest
+    build:
+      context: ./backend/worker
+    container_name: sr-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      api:
+        condition: service_started
+      minio:
+        condition: service_started
+    volumes:
+      - ./backend/worker:/app
+      - ./data:/data
+    command: ["python", "main.py"]
+
+  web:
+    image: siraba-frontend:latest
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api}
+        NEXT_PUBLIC_DEMO_MODE: ${NEXT_PUBLIC_DEMO_MODE:-true}
+    container_name: sr-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+    name: surveillance-routiere_pgdata
+  miniodata:
+    name: surveillance-routiere_miniodata

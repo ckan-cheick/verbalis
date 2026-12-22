@@ -1,0 +1,124 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { Button } from "@/components/keyframery/button";
+import { SegmentedControl, SegmentedControlItem } from "@/components/keyframery/segmented-control";
+import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@/components/keyframery/slider";
+
+const seconds = (value: number) => `${value.toFixed(2).replace(".", ",")} s`;
+
+/** The clip around the event, read image by image. */
+export function ClipPlayer({ src, fps, before, after }: { src: string; fps: number; before: number; after: number }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [rate, setRate] = useState("1");
+  const frame = 1 / fps;
+
+  function seek(target: number) {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = Math.max(0, Math.min(video.duration || 0, target));
+    setTime(video.currentTime);
+  }
+
+  function step(images: number) {
+    const video = videoRef.current;
+    if (!video) return;
+    video.pause();
+    seek(video.currentTime + images * frame);
+  }
+
+  function toggle() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      // These controls already use the same keys.
+      const busy = 'input, textarea, select, [role="tab"], [role="radio"], [role="slider"], [role="combobox"], [role="listbox"], [role="menu"], [role="dialog"]';
+      if (event.ctrlKey || event.metaKey || event.altKey || target.closest?.(busy)) return;
+      if (event.code === "Space" && !target.closest?.("button, a")) {
+        event.preventDefault();
+        toggle();
+      } else if (event.code === "ArrowRight" || event.code === "ArrowLeft") {
+        event.preventDefault();
+        step(event.code === "ArrowRight" ? 1 : -1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <div>
+      <video
+        ref={videoRef}
+        src={src}
+        className="aspect-video max-h-[460px] w-full rounded-lg bg-black"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+        onLoadedMetadata={(event) => {
+          setDuration(event.currentTarget.duration || 0);
+          event.currentTarget.playbackRate = Number(rate);
+        }}
+        playsInline
+        preload="auto"
+      />
+
+      <div className="mt-3">
+        <Slider value={Math.min(time, duration || 1)} onValueChange={(next) => seek(Number(next))} min={0} max={duration || 1} step={0.01}>
+          <SliderControl>
+            <SliderTrack>
+              <SliderIndicator />
+              <SliderThumb aria-label="Position dans l'extrait" />
+            </SliderTrack>
+          </SliderControl>
+        </Slider>
+        <div className="mt-1 flex justify-between px-2 text-xs text-muted-foreground tabular-nums">
+          <span>{seconds(before)} avant</span>
+          <span className="text-foreground">
+            Image {Math.round(time * fps)}, {seconds(time)} sur {seconds(duration)}
+          </span>
+          <span>{seconds(after)} après</span>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5">
+          <Button size="icon" aria-label="Image précédente" onClick={() => step(-1)}>
+            <ChevronLeft />
+          </Button>
+          <Button onClick={toggle} className="min-w-24">
+            {playing ? <Pause /> : <Play />}
+            {playing ? "Pause" : "Lecture"}
+          </Button>
+          <Button size="icon" aria-label="Image suivante" onClick={() => step(1)}>
+            <ChevronRight />
+          </Button>
+          <span className="ml-2 text-xs text-muted-foreground max-md:hidden">Clavier : espace, ← et →</span>
+        </div>
+        <SegmentedControl
+          aria-label="Vitesse de lecture"
+          value={rate}
+          onValueChange={(next) => {
+            if (!next) return;
+            setRate(next);
+            if (videoRef.current) videoRef.current.playbackRate = Number(next);
+          }}
+        >
+          <SegmentedControlItem value="0.25">0,25×</SegmentedControlItem>
+          <SegmentedControlItem value="0.5">0,5×</SegmentedControlItem>
+          <SegmentedControlItem value="1">1×</SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+    </div>
+  );
+}

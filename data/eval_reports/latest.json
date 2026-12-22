@@ -1,0 +1,114 @@
+{
+  "run_label": "Benchmark ONNX CPU — 2026-12-21 07:29 UTC",
+  "model_versions": {
+    "vehicle_detector": "YOLOX-S (ONNX, Apache 2.0)",
+    "tracker": "ByteTrack (Kalman + Hungarian, MIT)",
+    "helmet_classifier": "ConvNeXt-Tiny HELMET (ONNX, CC-BY-4.0 / Apache 2.0)",
+    "plate_detector": "YOLOv9-T 384 end2end (ONNX, MIT)",
+    "plate_ocr": "RapidOCR / PP-OCRv4 (ONNX, Apache 2.0)"
+  },
+  "overall_metrics": {
+    "videos_evaluated": 4,
+    "tp": 2,
+    "fp": 0,
+    "fn": 0,
+    "tn": 2,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "plate_exact_matches": 1,
+    "plate_total": 2,
+    "plate_exact_rate": 0.5,
+    "plate_cer": 0.125,
+    "avg_video_latency_ms": 35512.0,
+    "false_positive_rate": 0.0,
+    "missed_infraction_rate": 0.0
+  },
+  "limitations": [
+    "Jeu de test restreint (scènes synthétiques Bamako + extrait CCTV réel) — non représentatif statistiquement du trafic national.",
+    "Le classifieur casque (HELMET / Myanmar 2016) souffre d'un biais de domaine tant qu'un dataset malien annoté n'est pas produit.",
+    "Casques noirs mats / nuit / poussière d'Harmattan génèrent des faux positifs ou des erreurs OCR.",
+    "Aucune vitesse opposable n'est mesurée (instrument homologué requis).",
+    "Une plaque identifie un véhicule (ici fictif), jamais la personne qui conduisait.",
+    "Déploiement réel soumis à l'autorisation des autorités compétentes (données personnelles, vidéosurveillance, verbalisation)."
+  ],
+  "conditions": [
+    {
+      "condition_name": "jour_nominal",
+      "condition_label": "Jour ensoleillé (nominal)",
+      "videos_count": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "plate_exact_matches": 1,
+      "plate_total": 1,
+      "plate_cer": 0.0,
+      "avg_latency_ms": 37288.1,
+      "error_cases": []
+    },
+    {
+      "condition_name": "casque_conforme",
+      "condition_label": "Conducteur conforme (casque blanc)",
+      "videos_count": 1,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "plate_exact_matches": 0,
+      "plate_total": 0,
+      "plate_cer": 0.0,
+      "avg_latency_ms": 33071.3,
+      "error_cases": []
+    },
+    {
+      "condition_name": "poussiere_contre_jour",
+      "condition_label": "Poussière d'Harmattan & contre-jour",
+      "videos_count": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "tn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "plate_exact_matches": 0,
+      "plate_total": 1,
+      "plate_cer": 0.25,
+      "avg_latency_ms": 36779.2,
+      "error_cases": [
+        {
+          "filename": "03_bamako_poussiere_sans_casque.mp4",
+          "type": "ERREUR_PLAQUE",
+          "expected_plate": "SG 2094 MD",
+          "predicted_plate": "SG 2094 EK",
+          "cer": 0.25,
+          "note": "Lecture OCR imparfaite (SG 2094 EK au lieu de SG 2094 MD)."
+        }
+      ]
+    },
+    {
+      "condition_name": "nuit_faible_luminosite",
+      "condition_label": "Nuit / Casque noir mat (cas limite)",
+      "videos_count": 1,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "tn": 1,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "plate_exact_matches": 0,
+      "plate_total": 0,
+      "plate_cer": 0.0,
+      "avg_latency_ms": 34909.3,
+      "error_cases": []
+    }
+  ]
+}
