@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.contrib.gis.geos import Point
 from django.core import signing
+from django.utils.text import slugify
 from rest_framework import serializers
 
 from .ai_status import TO_TRAIN, codes_to_train
@@ -52,6 +53,7 @@ class InfractionTypeMiniSerializer(serializers.ModelSerializer):
 class InfractionTypeSerializer(serializers.ModelSerializer):
     category_group_display = serializers.CharField(source="get_category_group_display", read_only=True)
     pipeline_status = PipelineStatusField()
+    is_builtin = serializers.BooleanField(read_only=True)
     cameras_count = serializers.IntegerField(read_only=True)
     dossiers_count = serializers.IntegerField(read_only=True)
 
@@ -72,13 +74,14 @@ class InfractionTypeSerializer(serializers.ModelSerializer):
             "requires_roi",
             "default_supervision_threshold",
             "is_active",
+            "is_builtin",
             "cameras_count",
             "dossiers_count",
         ]
 
 
-class InfractionTypeUpdateSerializer(serializers.ModelSerializer):
-    """Only what an administrator may tune; the code and pipeline status belong to the AI worker."""
+class InfractionTypeWriteSerializer(serializers.ModelSerializer):
+    """Only what an administrator may set; the code and pipeline status belong to the AI worker."""
 
     default_supervision_threshold = serializers.FloatField(min_value=0, max_value=1, required=False)
 
@@ -87,11 +90,29 @@ class InfractionTypeUpdateSerializer(serializers.ModelSerializer):
         fields = [
             "label",
             "short_label",
+            "category_group",
             "target_vehicles",
             "legal_reference",
             "fine_amount_fcfa",
             "default_supervision_threshold",
+            "is_active",
         ]
+
+    def validate_label(self, value):
+        same = InfractionType.objects.filter(label__iexact=value)
+        if self.instance:
+            same = same.exclude(pk=self.instance.pk)
+        if same.exists():
+            raise serializers.ValidationError("Une infraction porte déjà cet intitulé.")
+        return value
+
+    def create(self, validated_data):
+        base = slugify(validated_data["short_label"]).replace("-", "_").upper()[:34] or "INFRACTION"
+        code, number = base, 1
+        while InfractionType.objects.filter(code=code).exists():
+            number += 1
+            code = f"{base}_{number}"
+        return InfractionType.objects.create(code=code, **validated_data)
 
 
 class CameraSerializer(serializers.ModelSerializer):

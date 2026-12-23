@@ -146,6 +146,9 @@ class LiveStreamTest(unittest.TestCase):
             runner._flush_events()
             self.assertEqual(self.sent, [])
 
+    def test_a_camera_whose_infractions_are_all_turned_off_reports_nothing(self):
+        self.assertEqual(self.runner([], ROI).infraction_types, frozenset())
+
     def test_positions_are_forgotten_after_a_pause(self):
         runner = self.runner(["RED_LIGHT"])
         for _ in range(3):

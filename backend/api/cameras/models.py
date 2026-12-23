@@ -91,6 +91,13 @@ class InfractionType(models.Model):
     def __str__(self) -> str:
         return f"{self.code} — {self.short_label}"
 
+    @property
+    def is_builtin(self) -> bool:
+        """Known by the detection engine, and created again at every start: it can be turned off, not deleted."""
+        from dossiers.models import Dossier
+
+        return self.code in Dossier.Category.values
+
 
 class Site(models.Model):
     class SiteType(models.TextChoices):

@@ -52,14 +52,14 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 2. Après une installation neuve, la file **« À examiner »** est vide. Ouvrez **Vidéos et analyse → Nouvelle analyse**, puis cliquez sur **Analyser** à côté de « Bamako — Sans casque (jour nominal) », ou envoyez votre propre vidéo. Le dossier apparaît dans la file quand l'analyse est finie.
 3. Ouvrez un dossier :
    - Utilisez le lecteur vidéo (**Espace** lecture/pause, **← / →** image par image, vitesse `0.25× / 0.5× / 1×`).
-   - Ouvrez l'onglet **Zoom plaque** (`1×` à `4×`, contraste, luminosité).
-   - Cliquez sur **Valider** : si la plaque correspond exactement à un véhicule du registre, l'**avis de contravention** (PDF de deux pages, avec les photos) est créé, verrouillé avec les preuves et envoyé par e-mail au propriétaire. S'il manque l'adresse e-mail ou le serveur d'envoi, l'avis reste « À envoyer ». Un dossier soumis à supervision ne donne un avis qu'après la seconde validation.
+   - Passez la souris sur l'image ou la vidéo : l'endroit pointé s'agrandit, sans cliquer. L'onglet **Plaque** règle aussi le contraste et la luminosité.
+   - Cliquez sur **Valider** : si la plaque correspond exactement à un véhicule du registre, l'**avis de contravention** (PDF d'une page, avec les photos) est créé, verrouillé avec les preuves et envoyé par e-mail au propriétaire. S'il manque l'adresse e-mail ou le serveur d'envoi, l'avis reste « À envoyer ». Un dossier soumis à supervision ne donne un avis qu'après la seconde validation.
    - Cliquez sur **Vérifier l'intégrité** pour recalculer en direct les empreintes **SHA-256** et contrôler le verrou **Object Lock WORM** dans MinIO.
    - Vous pouvez aussi rejeter (motif obligatoire) ou escaladez vers la **Supervision (4 yeux)**.
 4. Connectez-vous ensuite avec `superviseur1` pour tester la **seconde validation** (si le même compte tente la 2e validation, l'API renvoie **HTTP 403**).
 5. Retournez dans **Vidéos et analyse** pour revoir la vidéo annotée.
 6. Ouvrez **Journal d'audit** et cliquez sur **Vérifier la chaîne SHA-256** pour valider l'immuabilité cryptographique.
-7. En `admin1`, ouvrez **Territoire → Réglage feu rouge** : **Trouver automatiquement** place le feu et la ligne d'arrêt, **Tester ce réglage** compte les passages sans créer de dossier, puis **Enregistrer**.
+7. En `admin1`, ouvrez **Administration → Caméras**, puis **Tracer** sur la ligne de la caméra : **Trouver automatiquement** place le feu et la ligne d'arrêt, **Tester ce réglage** compte les passages sans créer de dossier, puis **Enregistrer**.
 8. Ouvrez **Évaluation & Limites** pour consulter les métriques mesurées par condition, les cas d'erreur et les limites.
 
 ---
@@ -125,6 +125,7 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 
 ## Avis de contravention
 
+- **Infractions** : Administration → Infractions permet d'en ajouter, de les modifier, de les désactiver (l'IA ne les signale plus) et de supprimer celles que vous avez ajoutées. Une infraction ajoutée n'est pas détectée par l'IA.
 - **Montant** : Administration → Infractions. Aucun montant n'est fourni : sans valeur officielle, l'avis indique « À fixer ».
 - **Adresse du propriétaire** : Administration → Véhicules, champ E-mail.
 - **Envoi** : renseigner `EMAIL_HOST` et les variables voisines dans `.env` (voir `.env.example`), puis `docker compose up -d api`.

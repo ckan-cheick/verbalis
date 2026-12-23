@@ -1,4 +1,4 @@
-"""The notice of infringement: one page to read, one page of evidence."""
+"""The notice of infringement: one page, in plain words, with the pictures."""
 
 from __future__ import annotations
 
@@ -95,16 +95,27 @@ class _Page:
         return top - height - 14
 
 
+def _checked_by(dossier) -> str:
+    """Who confirmed the infringement, in words the owner understands."""
+    decisions = [d for d in dossier.decisions.all() if d.outcome != "REJECTED"]
+    if any(d.stage == "SUPERVISOR_REVIEW" for d in decisions):
+        who = "Un agent et un superviseur habilités ont regardé ces images et confirmé"
+    else:
+        who = "Un agent habilité a regardé ces images et confirmé"
+    day = f" le {timezone.localtime(max(d.created_at for d in decisions)):%d/%m/%Y}" if decisions else ""
+    return f"{who} l'infraction{day}."
+
+
 def build_citation_pdf(citation: "Citation") -> bytes:
     from .exports import _fetch_evidence_bytes
 
     dossier = citation.dossier
     vehicle, infraction, camera = dossier.matched_vehicle, dossier.infraction_type, dossier.camera
     label = infraction.label if infraction else dossier.get_category_display()
+    law = infraction.legal_reference if infraction else ""
     seen_at, issued_at = timezone.localtime(dossier.event_timestamp), timezone.localtime(citation.issued_at)
     name = citation.recipient_name.removeprefix("[FICTIF]").strip()
-    files = list(dossier.evidence_files.all())
-    by_kind = {file.kind: file for file in files}
+    by_kind = {file.kind: file for file in dossier.evidence_files.all()}
 
     def photo(*kinds: str) -> Optional[bytes]:
         found = next((by_kind[kind] for kind in kinds if kind in by_kind), None)
@@ -117,125 +128,76 @@ def build_citation_pdf(citation: "Citation") -> bytes:
     canvas.setSubject(_plain(f"{label} - {citation.plate_number}"))
     page = _Page(canvas)
 
-    def frame(number: int) -> None:
-        for i, color in enumerate(FLAG):
-            canvas.setFillColor(color)
-            canvas.rect(LEFT + i * 7 * mm, HEIGHT - 19 * mm, 7 * mm, 1.3 * mm, stroke=0, fill=1)
-        page.text(LEFT, HEIGHT - 16 * mm, settings.CITATION_ISSUER, size=10, bold=True)
-        page.text(RIGHT, HEIGHT - 16 * mm, citation.number, size=10, bold=True, align="right")
+    for i, color in enumerate(FLAG):
+        canvas.setFillColor(color)
+        canvas.rect(LEFT + i * 7 * mm, HEIGHT - 19 * mm, 7 * mm, 1.3 * mm, stroke=0, fill=1)
+    page.text(LEFT, HEIGHT - 16 * mm, settings.CITATION_ISSUER, size=10, bold=True)
+    page.text(RIGHT, HEIGHT - 16 * mm, citation.number, size=10, bold=True, align="right")
+    if vehicle.is_synthetic:
         page.rule(17 * mm)
-        if vehicle.is_synthetic:
-            page.text(LEFT, 12.5 * mm, "DÉMONSTRATION : données fictives, sans valeur légale.", size=7.5, bold=True)
-        page.text(RIGHT, 12.5 * mm, f"Dossier {dossier.reference}  |  Page {number} sur 2", size=7.5, color=MUTED, align="right")
+        page.text(LEFT, 12.5 * mm, "DÉMONSTRATION : données fictives, sans valeur légale.", size=7.5, bold=True)
 
-    # --- Page 1: the notice ---
-    frame(1)
     page.text(LEFT, HEIGHT - 38 * mm, "Avis de contravention", size=23, bold=True)
     page.text(LEFT, HEIGHT - 45 * mm, f"Émis le {issued_at:%d/%m/%Y}", size=9.5, color=MUTED)
 
     top = page.field(118 * mm, HEIGHT - 50 * mm, RIGHT - 118 * mm, "Propriétaire du véhicule", name)
-    page.block(118 * mm, top - 1, RIGHT - 118 * mm, citation.recipient_address)
-
+    top = page.block(118 * mm, top - 1, RIGHT - 118 * mm, citation.recipient_address)
     top = page.block(
-        LEFT, HEIGHT - 80 * mm, CONTENT, "Une infraction a été constatée avec le véhicule enregistré à votre nom.", size=10.5
+        LEFT,
+        min(HEIGHT - 78 * mm, top - 6 * mm),
+        CONTENT,
+        "Une infraction a été constatée avec le véhicule enregistré à votre nom.",
+        size=10.5,
     )
 
     # The facts, in one box.
     column = (CONTENT - 16 * mm) / 3
     x = [LEFT + 5 * mm + i * (column + 3 * mm) for i in range(3)]
-    box_top, box_height = top - 4 * mm, 54 * mm
+    box_top, box_height = top - 4 * mm, (59 if law else 54) * mm
     canvas.setFillColor(SOFT)
     canvas.roundRect(LEFT, box_top - box_height, CONTENT, box_height, 7, stroke=0, fill=1)
     page.text(x[0], box_top - 8 * mm, "Infraction", size=7.5, color=MUTED)
     page.block(x[0], box_top - 9 * mm, CONTENT - 10 * mm, label, size=14, bold=True)
     row = box_top - 21 * mm
+    if law:
+        page.block(x[0], box_top - 17 * mm, CONTENT - 10 * mm, law, size=8.5, color=MUTED)
+        row -= 5 * mm
     page.field(x[0], row, column, "Date et heure", f"{seen_at:%d/%m/%Y à %H:%M}")
     page.field(x[1], row, column * 2, "Lieu", camera.address_label)
     row -= 16 * mm
     page.field(x[0], row, column, "Plaque", citation.plate_number)
     page.field(x[1], row, column, "Véhicule", f"{vehicle.brand_model}, {vehicle.color.lower()}")
-    amount = _amount(citation.amount_fcfa) or "À fixer"
-    page.field(x[2], row, column, "Montant de l'amende", amount)
+    page.field(x[2], row, column, "Montant de l'amende", _amount(citation.amount_fcfa) or "À fixer")
 
-    # What the camera saw.
+    # What the camera saw: the original pictures, without the marks of the software.
     top = box_top - box_height - 7 * mm
-    main_width, side = 116 * mm, CONTENT - 120 * mm
-    end = page.picture(photo("SNAPSHOT_ANNOTATED", "SNAPSHOT_RAW"), LEFT, top, main_width, 66 * mm, "Le véhicule au moment des faits")
-    side_x = LEFT + main_width + 4 * mm
-    page.picture(photo("RIDER_CROP"), side_x, top, side, 40 * mm, "Détail")
-    page.picture(photo("PLATE_CROP"), side_x, top - 46 * mm, side, 20 * mm, "Plaque")
+    height = max(30 * mm, min(67.5 * mm, top - 62 * mm))  # a very long address makes them smaller
+    main_width, side = 120 * mm, CONTENT - 124 * mm
+    side_x, plate_height = LEFT + main_width + 4 * mm, height * 0.3
+    end = page.picture(
+        photo("SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED"), LEFT, top, main_width, height, "Le véhicule au moment des faits"
+    )
+    page.picture(photo("RIDER_CROP"), side_x, top, side, height - plate_height - 6 * mm, "Détail")
+    page.picture(photo("PLATE_CROP"), side_x, top - height + plate_height, side, plate_height, "Plaque")
 
-    top = end - 5 * mm
-    half = (CONTENT - 8 * mm) / 2
     contact = f" Contact : {settings.CITATION_CONTACT}." if settings.CITATION_CONTACT else ""
-    for i, (title, body) in enumerate(
+    notes = (
+        ("Vérifié par une personne", _checked_by(dossier)),
         (
-            (
-                "Vous contestez ?",
-                "Vous avez le droit de contester cet avis. Écrivez au service qui l'a émis en rappelant "
-                f"le numéro {citation.number}.{contact}",
-            ),
-            (
-                "Vous ne conduisiez pas ?",
-                "Une plaque identifie un véhicule, pas la personne qui conduit. Signalez-le au même service, "
-                "ainsi que la vente ou le vol du véhicule.",
-            ),
-        )
-    ):
-        left = LEFT + i * (half + 8 * mm)
+            "Vous contestez ?",
+            f"C'est votre droit. Écrivez au service qui a émis cet avis en rappelant son numéro.{contact}",
+        ),
+        (
+            "Vous ne conduisiez pas ?",
+            "Signalez-le au même service, ainsi que la vente ou le vol du véhicule.",
+        ),
+    )
+    top = end - 6 * mm
+    width = (CONTENT - 14 * mm) / 3
+    for i, (title, body) in enumerate(notes):
+        left = LEFT + i * (width + 7 * mm)
         page.text(left, top - 10, title, size=10, bold=True)
-        page.block(left, top - 14, half, body, size=8.8, color=HexColor("#374151"))
-    canvas.showPage()
-
-    # --- Page 2: the evidence ---
-    frame(2)
-    page.text(LEFT, HEIGHT - 38 * mm, "Preuves", size=23, bold=True)
-    top = page.picture(
-        photo("SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED"), LEFT, HEIGHT - 45 * mm, CONTENT, 98 * mm, "Image d'origine, sans modification"
-    )
-
-    top -= 6 * mm
-    page.text(LEFT, top, "Contrôle humain", size=11, bold=True)
-    decisions = [d for d in dossier.decisions.select_related("decided_by").all() if d.outcome != "REJECTED"]
-    top -= 3 * mm
-    top = page.block(
-        LEFT, top, CONTENT, "Un logiciel a signalé les faits. Une personne habilitée a regardé les preuves et a décidé.", size=8.8,
-        color=HexColor("#374151"),
-    )
-    top -= 2 * mm
-    for decision in decisions:
-        done_at = timezone.localtime(decision.created_at)
-        who = "Superviseur" if decision.stage == "SUPERVISOR_REVIEW" else "Agent"
-        top -= 5 * mm
-        page.text(LEFT, top, f"{done_at:%d/%m/%Y à %H:%M}", size=8.8)
-        page.text(LEFT + 36 * mm, top, f"{who} n° {decision.decided_by_id}", size=8.8, bold=True)
-        page.text(LEFT + 68 * mm, top, decision.get_reason_code_display(), size=8.8)
-
-    top -= 11 * mm
-    page.text(LEFT, top, "Fichiers conservés", size=11, bold=True)
-    top -= 3 * mm
-    top = page.block(
-        LEFT,
-        top,
-        CONTENT,
-        f"Ils sont verrouillés jusqu'au {timezone.localtime(dossier.expires_at):%d/%m/%Y}. L'empreinte SHA-256 "
-        "permet de prouver qu'un fichier n'a pas été modifié.",
-        size=8.8,
-        color=HexColor("#374151"),
-    )
-    top -= 3 * mm
-    for file in files:
-        page.rule(top)
-        top -= 5 * mm
-        page.text(LEFT, top, file.get_kind_display(), size=8.5, bold=True)
-        canvas.setFont("Courier", 7.2)
-        canvas.setFillColor(MUTED)
-        canvas.drawRightString(RIGHT, top, file.sha256)
-        top -= 2.4 * mm
-    page.rule(top)
-
-    if infraction and infraction.legal_reference:
-        page.text(LEFT, top - 9 * mm, f"Texte applicable : {infraction.legal_reference}", size=8.5, color=MUTED)
+        page.block(left, top - 14, width, body, size=8.8, color=HexColor("#374151"))
     canvas.showPage()
     canvas.save()
     return buffer.getvalue()

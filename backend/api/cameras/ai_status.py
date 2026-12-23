@@ -7,7 +7,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-from .models import InfractionType
+from .models import Camera, InfractionType
 
 # These need a model trained and measured by `eval.train_cabin`, which writes this report.
 TRAINED_CODES = ("NO_SEATBELT", "PHONE_DRIVING")
@@ -24,6 +24,17 @@ def codes_to_train() -> set[str]:
 
 
 def active_infractions():
-    return InfractionType.objects.filter(pipeline_status=InfractionType.PipelineStatus.ACTIVE_MVP).exclude(
-        code__in=codes_to_train()
-    )
+    return InfractionType.objects.filter(
+        is_active=True, pipeline_status=InfractionType.PipelineStatus.ACTIVE_MVP
+    ).exclude(code__in=codes_to_train())
+
+
+def watched_codes(camera: Camera) -> list[str]:
+    """What the AI must look for on this camera: its infractions, minus those an administrator turned off.
+
+    A camera without any choice looks for missing helmets.
+    """
+    chosen = list(camera.infraction_types.all())
+    if not chosen:
+        chosen = InfractionType.objects.filter(code="NO_HELMET_MOTO")
+    return [infraction.code for infraction in chosen if infraction.is_active]

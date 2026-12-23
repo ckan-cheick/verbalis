@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Settings2 } from "lucide-react";
+import { ArrowLeft, Settings2, TrafficCone } from "lucide-react";
 import { SelectField } from "@/components/admin/fields";
 import { Status } from "@/components/admin/status";
 import { CameraLivePlayer } from "@/components/camera-live-modal";
@@ -109,21 +109,29 @@ export default function CameraDetailPage() {
           </p>
         </div>
 
-        {cameraOptions.length > 1 ? (
-          <div className="w-full sm:w-72">
-            <SelectField
-              name="switch_camera"
-              label="Changer de caméra"
-              value={String(camera.id)}
-              onChange={(nextId) => {
-                if (nextId && nextId !== String(camera.id)) {
-                  router.push(`/cameras/${nextId}`);
-                }
-              }}
-              options={cameraOptions}
-            />
-          </div>
-        ) : null}
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          {isAdmin ? (
+            <Button render={<Link href={`/cameras/${camera.id}/feu-rouge`} />}>
+              <TrafficCone />
+              Tracer le feu rouge
+            </Button>
+          ) : null}
+          {cameraOptions.length > 1 ? (
+            <div className="w-full sm:w-72">
+              <SelectField
+                name="switch_camera"
+                label="Changer de caméra"
+                value={String(camera.id)}
+                onChange={(nextId) => {
+                  if (nextId && nextId !== String(camera.id)) {
+                    router.push(`/cameras/${nextId}`);
+                  }
+                }}
+                options={cameraOptions}
+              />
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <CameraLivePlayer camera={camera} onRefresh={refresh} />

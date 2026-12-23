@@ -20,12 +20,12 @@ from rest_framework.views import APIView
 from accounts.permissions import IsMFAVerified, IsWorkerToken, RequirePermission
 from audit.services import diff_changes, get_client_ip, record_audit
 
-from .ai_status import active_infractions
+from .ai_status import active_infractions, watched_codes
 from .models import AdminDivision, Camera, InfractionType, Region, Site, Zone
 from .serializers import (
     CameraSerializer,
     InfractionTypeSerializer,
-    InfractionTypeUpdateSerializer,
+    InfractionTypeWriteSerializer,
     SiteSerializer,
     ZoneSerializer,
 )
@@ -402,7 +402,7 @@ class InfractionTypeDetailView(APIView):
     def patch(self, request, type_id):
         with transaction.atomic():
             infraction = get_object_or_404(InfractionType, pk=type_id)
-            serializer = InfractionTypeUpdateSerializer(infraction, data=request.data, partial=True)
+            serializer = InfractionTypeWriteSerializer(infraction, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             before = {field: getattr(infraction, field) for field in serializer.validated_data}
             infraction = serializer.save()
@@ -417,21 +417,44 @@ class InfractionTypeDetailView(APIView):
                     metadata={"code": infraction.code, "changes": changes},
                     ip_address=get_client_ip(request),
                 )
-        return Response(InfractionTypeUpdateSerializer(infraction).data)
+        return Response(InfractionTypeWriteSerializer(infraction).data)
+
+    def delete(self, request, type_id):
+        infraction = get_object_or_404(InfractionType, pk=type_id)
+        if infraction.is_builtin:
+            return Response(
+                {"detail": "Cette infraction fait partie du moteur de détection. Désactivez-la plutôt."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        try:
+            with transaction.atomic():
+                infraction.delete()
+                record_audit(
+                    action="INFRACTION_TYPE_DELETED",
+                    actor=request.user,
+                    target_type="INFRACTION_TYPE",
+                    target_id=str(type_id),
+                    reason=f"Suppression de l'infraction {infraction.code} — {infraction.label}",
+                    metadata={"code": infraction.code, "label": infraction.label},
+                    ip_address=get_client_ip(request),
+                )
+        except ProtectedError:
+            return Response(
+                {"detail": "Des dossiers utilisent cette infraction. Désactivez-la plutôt."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InfractionTypeListView(APIView):
-    permission_classes = [
-        IsAuthenticated,
-        IsMFAVerified,
-        RequirePermission(
-            "cameras:view",
-            "dossiers:view",
-            "infractions:manage",
-            "cameras:manage",
-            any_of=True,
-        ),
-    ]
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated(), IsMFAVerified(), RequirePermission("infractions:manage")()]
+        return [
+            IsAuthenticated(),
+            IsMFAVerified(),
+            RequirePermission("cameras:view", "dossiers:view", "infractions:manage", "cameras:manage", any_of=True)(),
+        ]
 
     def get(self, request):
         qs = (
@@ -443,6 +466,22 @@ class InfractionTypeListView(APIView):
             .order_by("-pipeline_status", "code")
         )
         return Response(InfractionTypeSerializer(qs, many=True).data)
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = InfractionTypeWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        infraction = serializer.save()
+        record_audit(
+            action="INFRACTION_TYPE_CREATED",
+            actor=request.user,
+            target_type="INFRACTION_TYPE",
+            target_id=str(infraction.id),
+            reason=f"Création de l'infraction {infraction.code} — {infraction.label}",
+            metadata={"code": infraction.code, "label": infraction.label},
+            ip_address=get_client_ip(request),
+        )
+        return Response(InfractionTypeSerializer(infraction).data, status=status.HTTP_201_CREATED)
 
 
 class CameraListCreateView(APIView):
@@ -659,7 +698,7 @@ class InternalLiveCamerasView(APIView):
                 "code": c.code,
                 "name": c.name,
                 "stream_url": c.stream_url,
-                "infraction_types": list(c.infraction_types.values_list("code", flat=True)),
+                "infraction_types": watched_codes(c),
                 "roi_config": c.roi_config,
             }
             for c in cams

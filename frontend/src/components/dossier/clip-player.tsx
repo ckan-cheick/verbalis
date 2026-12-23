@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { HoverZoom } from "@/components/dossier/hover-zoom";
 import { Button } from "@/components/keyframery/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/keyframery/segmented-control";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@/components/keyframery/slider";
@@ -58,20 +59,22 @@ export function ClipPlayer({ src, fps, before, after }: { src: string; fps: numb
 
   return (
     <div>
-      <video
-        ref={videoRef}
-        src={src}
-        className="aspect-video max-h-[460px] w-full rounded-lg bg-black"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-        onLoadedMetadata={(event) => {
-          setDuration(event.currentTarget.duration || 0);
-          event.currentTarget.playbackRate = Number(rate);
-        }}
-        playsInline
-        preload="auto"
-      />
+      <HoverZoom>
+        <video
+          ref={videoRef}
+          src={src}
+          className="aspect-video max-h-[460px] w-full bg-black"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+          onLoadedMetadata={(event) => {
+            setDuration(event.currentTarget.duration || 0);
+            event.currentTarget.playbackRate = Number(rate);
+          }}
+          playsInline
+          preload="auto"
+        />
+      </HoverZoom>
 
       <div className="mt-3">
         <Slider value={Math.min(time, duration || 1)} onValueChange={(next) => seek(Number(next))} min={0} max={duration || 1} step={0.01}>

@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from audit.models import AuditLog
 from audit.services import verify_audit_chain
+from cameras.ai_status import watched_codes
 from cameras.models import AdminDivision, Camera, InfractionType, Region, Site
 from dossiers.models import Dossier, VideoJob
 from dossiers.views import _evaluate_supervision_flag
@@ -225,6 +226,45 @@ def test_infraction_threshold_drives_supervision(admin, settings):
     assert _evaluate_supervision_flag(0.8, 0.9, "EXACT", inf)[0] is True
     stats = client.get("/api/stats/summary/").data
     assert stats["supervision_thresholds"]["helmet_confidence_min"] == 0.9
+
+
+def test_infractions_can_be_added_turned_off_and_deleted(admin, geo):
+    client, _ = admin
+    url = "/api/infraction-types/"
+    new = {"label": "Surcharge de passagers", "short_label": "Surcharge moto", "category_group": "SECURITE_USAGER"}
+    created = client.post(url, new, format="json")
+    assert created.status_code == 201, created.data
+    assert (created.data["code"], created.data["is_builtin"]) == ("SURCHARGE_MOTO", False)
+    assert created.data["pipeline_status"] == "SCHEMA_READY"  # nobody can claim the AI detects it
+    assert client.post(url, {**new, "label": "surcharge DE passagers"}, format="json").status_code == 400
+    assert client.post(url, {**new, "label": "Autre"}, format="json").data["code"] == "SURCHARGE_MOTO_2"
+
+    camera = geo["camera"]
+    helmet, light = (
+        InfractionType.objects.create(code=code, label=code, short_label=code, category_group="SIGNALISATION")
+        for code in ("NO_HELMET_MOTO", "RED_LIGHT")
+    )
+    assert watched_codes(camera) == ["NO_HELMET_MOTO"]  # no choice made: helmets
+    camera.infraction_types.set([helmet, light])
+    assert client.patch(f"{url}{light.pk}/", {"is_active": False}, format="json").data["is_active"] is False
+    assert watched_codes(Camera.objects.get(pk=camera.pk)) == ["NO_HELMET_MOTO"]
+    client.patch(f"{url}{helmet.pk}/", {"is_active": False}, format="json")
+    assert watched_codes(Camera.objects.get(pk=camera.pk)) == []
+
+    assert client.delete(f"{url}{helmet.pk}/").status_code == 409  # comes back at every start
+    job = VideoJob.objects.create(camera=camera, source_filename="a.mp4", video_path="/a.mp4")
+    dossier = Dossier.objects.create(
+        reference="D-1", video_job=job, camera=camera, event_timestamp=job.created_at,
+        infraction_type_id=created.data["id"],
+    )
+    assert client.delete(f"{url}{created.data['id']}/").status_code == 409
+    dossier.delete()
+    assert client.delete(f"{url}{created.data['id']}/").status_code == 204
+    actions = set(AuditLog.objects.values_list("action", flat=True))
+    assert {"INFRACTION_TYPE_CREATED", "INFRACTION_TYPE_UPDATED", "INFRACTION_TYPE_DELETED"} <= actions
+
+    agent = _client("agt", "AGENT")[0]
+    assert agent.post(url, {**new, "label": "Non"}, format="json").status_code == 403
 
 
 def test_vehicle_crud_stays_fictive(admin, geo):

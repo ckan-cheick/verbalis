@@ -311,7 +311,7 @@ class VisionPipeline:
         roi_config: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         t_start = time.perf_counter()
-        active_set = set(enabled_infractions or ["NO_HELMET_MOTO"])
+        active_set = set(["NO_HELMET_MOTO"] if enabled_infractions is None else enabled_infractions)
         check_helmet = "NO_HELMET_MOTO" in active_set
         check_red_light = "RED_LIGHT" in active_set
         check_seatbelt = "NO_SEATBELT" in active_set

@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Pencil, Plus, Power, Radio, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Plus, Power, Radio, TrafficCone, Trash2 } from "lucide-react";
 import { CameraInfo } from "@/lib/api";
+import { readZones } from "@/lib/calibration";
 import { CAMERA_ROLE_OPTIONS, send, useCameras, useInfractionTypes, useSites } from "@/lib/admin";
 import { CameraLiveModal, streamStatusTone } from "@/components/camera-live-modal";
 import { useConfirm } from "@/components/admin/confirm-dialog";
@@ -99,6 +101,17 @@ export default function CamerasAdminPage() {
       ),
     },
     {
+      key: "light",
+      header: "Feu rouge",
+      sort: (camera) => (readZones(camera.roi_config).line ? 0 : 1),
+      cell: (camera) => (
+        <Button size="sm" render={<Link href={`/cameras/${camera.id}/feu-rouge`} />}>
+          <TrafficCone />
+          {readZones(camera.roi_config).line ? "Modifier" : "Tracer"}
+        </Button>
+      ),
+    },
+    {
       key: "state",
       header: "État",
       sort: (camera) => (camera.is_active ? 0 : 1),
@@ -167,6 +180,7 @@ export default function CamerasAdminPage() {
         actions={(camera) => [
           { value: "live", label: "Voir le direct", icon: <Radio />, onSelect: () => liveModal.show(camera) },
           { value: "page", label: "Page caméra", icon: <ExternalLink />, onSelect: () => router.push(`/cameras/${camera.id}`) },
+          { value: "light", label: "Tracer le feu rouge", icon: <TrafficCone />, onSelect: () => router.push(`/cameras/${camera.id}/feu-rouge`) },
           { value: "edit", label: "Modifier", icon: <Pencil />, onSelect: () => form.show(camera) },
           {
             value: "toggle",
@@ -266,7 +280,7 @@ export default function CamerasAdminPage() {
             <FieldSet className="gap-1 sm:col-span-2">
               <FieldLegend className="pb-1 text-[13px] font-medium">Infractions surveillées</FieldLegend>
               <div className="grid w-full gap-x-4 sm:grid-cols-2">
-                {infractions.data?.map((item) => (
+                {infractions.data?.filter((item) => item.is_active || values.infraction_type_codes.includes(item.code)).map((item) => (
                   <label key={item.code} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[13px]">
                     <Checkbox
                       checked={values.infraction_type_codes.includes(item.code)}
@@ -280,6 +294,7 @@ export default function CamerasAdminPage() {
                       }
                     />
                     {item.short_label}
+                    {item.is_active ? null : <span className="text-muted-foreground">(désactivée)</span>}
                   </label>
                 ))}
               </div>

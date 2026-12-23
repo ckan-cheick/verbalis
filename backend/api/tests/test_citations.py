@@ -175,7 +175,7 @@ def test_only_those_who_decide_can_send(make, agent):
     assert reader.get(f"/api/dossiers/{dossier.id}/").data["citation"]["number"]
 
 
-def test_the_pdf_holds_two_pages_with_or_without_pictures(agent, make, monkeypatch):
+def test_the_pdf_fits_one_page_with_or_without_pictures(agent, make, monkeypatch):
     dossier = make()
     for kind in ("CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "RIDER_CROP", "PLATE_CROP"):
         EvidenceFile.objects.create(
@@ -190,7 +190,7 @@ def test_the_pdf_holds_two_pages_with_or_without_pictures(agent, make, monkeypat
     for data in (picture.getvalue(), None, b"not a picture"):
         monkeypatch.setattr(exports, "_fetch_evidence_bytes", lambda _file, data=data: data)
         pdf = build_citation_pdf(citation)
-        assert pdf.startswith(b"%PDF") and pdf.count(b"/Type /Page\n") == 2
+        assert pdf.startswith(b"%PDF") and pdf.count(b"/Type /Page\n") == 1
 
 
 def test_the_administrator_sets_the_amount(make):

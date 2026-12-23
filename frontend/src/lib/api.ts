@@ -210,6 +210,8 @@ export interface InfractionTypeInfo extends InfractionTypeMini {
   requires_roi: boolean;
   default_supervision_threshold: number;
   is_active: boolean;
+  /** Known by the detection engine: it can be turned off, not deleted. */
+  is_builtin: boolean;
   cameras_count: number;
   dossiers_count: number;
 }

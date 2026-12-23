@@ -9,7 +9,7 @@ import { Button } from "@/components/keyframery/button";
 import { Checkbox } from "@/components/keyframery/checkbox";
 import { toast } from "@/components/keyframery/toast";
 import { RoiCanvas } from "@/components/roi-canvas";
-import { send } from "@/lib/admin";
+import { send, useInfractionTypes } from "@/lib/admin";
 import { CameraInfo, getStoredUser, hasPermission } from "@/lib/api";
 import {
   Box,
@@ -87,6 +87,7 @@ function RoiEditor({
   const calibration = state.data?.calibration ?? null;
   const sources = state.data?.sources ?? [];
   const busy = isBusy(state.data);
+  const turnedOff = useInfractionTypes().data?.some((type) => type.code === RED_LIGHT && !type.is_active) ?? false;
 
   const [zones, setZones] = useState<Zones>(() => readZones(camera.roi_config));
   const [enabled, setEnabled] = useState(
@@ -165,7 +166,7 @@ function RoiEditor({
         infraction_type_codes: enabled ? [...codes, RED_LIGHT] : codes,
       });
       toast.success("Réglage enregistré", {
-        description: enabled
+        description: enabled && !turnedOff
           ? `${camera.code} signale maintenant les feux rouges franchis.`
           : `${camera.code} ne signale pas les feux rouges.`,
       });
@@ -356,6 +357,11 @@ function RoiEditor({
                 />
                 Signaler les feux rouges franchis sur cette caméra
               </label>
+              {enabled && turnedOff ? (
+                <Notice tone="warning">
+                  L&apos;infraction « feu rouge » est désactivée : réactivez-la dans Administration, Infractions.
+                </Notice>
+              ) : null}
               {enabled && !zones.line ? (
                 <p className="text-xs text-muted-foreground">Sans ligne d&apos;arrêt, rien ne sera signalé.</p>
               ) : null}

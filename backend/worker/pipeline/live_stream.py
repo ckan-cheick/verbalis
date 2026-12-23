@@ -205,7 +205,7 @@ class CameraStreamRunner:
     @staticmethod
     def _read_settings(cam_config: Dict[str, Any]) -> tuple:
         return (
-            frozenset(cam_config.get("infraction_types") or ["NO_HELMET_MOTO"]),
+            frozenset(cam_config.get("infraction_types", ["NO_HELMET_MOTO"])),
             cam_config.get("roi_config") or {},
         )
 

@@ -11,6 +11,7 @@ import { CitationPanel } from "@/components/dossier/citation";
 import { ClipPlayer } from "@/components/dossier/clip-player";
 import { DecisionPanel } from "@/components/dossier/decision-panel";
 import { Evidence } from "@/components/dossier/evidence";
+import { HoverZoom } from "@/components/dossier/hover-zoom";
 import { PlateViewer } from "@/components/dossier/plate-viewer";
 import { DossierDocumentsSection } from "@/components/vehicle-documents";
 import { Button } from "@/components/keyframery/button";
@@ -46,7 +47,13 @@ function Media({ dossier }: { dossier: DossierDetail }) {
     </Notice>
   );
   const image = (item: EvidenceFileItem | undefined, alt: string) =>
-    item ? <img src={item.url} alt={alt} className="mx-auto max-h-[520px] w-full rounded-lg bg-muted object-contain" /> : missing;
+    item ? (
+      <HoverZoom>
+        <img src={item.url} alt={alt} className="mx-auto max-h-[520px] w-full bg-muted object-contain" />
+      </HoverZoom>
+    ) : (
+      missing
+    );
 
   return (
     <Tabs defaultValue="clip">

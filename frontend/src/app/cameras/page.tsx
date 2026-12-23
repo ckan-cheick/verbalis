@@ -103,7 +103,7 @@ const infractionColumns: Column<InfractionTypeInfo>[] = [
     header: "Analyse IA",
     sort: (type) => type.pipeline_status,
     cell: (type) => (
-      <DetectionStatus status={type.pipeline_status} />
+      <DetectionStatus infraction={type} />
     ),
   },
   {
@@ -267,7 +267,7 @@ export default function TerritoryPage() {
             <TabsTab value="map">Carte</TabsTab>
             <TabsTab value="cameras">Caméras</TabsTab>
             <TabsTab value="live">Direct</TabsTab>
-            <TabsTab value="roi">Réglage feu rouge</TabsTab>
+            <TabsTab value="roi">Tracer le feu rouge</TabsTab>
             <TabsTab value="infractions">Infractions</TabsTab>
             <TabsTab value="vehicles">Registre fictif</TabsTab>
           </TabsList>

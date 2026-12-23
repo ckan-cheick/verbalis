@@ -113,7 +113,7 @@ def run_daemon() -> None:
                             progress_cb=progress_cb,
                             create_annotated_video=True,
                             work_dir=tmp_dir,
-                            enabled_infractions=job.get("infraction_types") or ["NO_HELMET_MOTO"],
+                            enabled_infractions=job.get("infraction_types"),
                             roi_config=job.get("roi_config") or {},
                         )
                     created = upload_and_submit_job_results(

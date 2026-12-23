@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { SliderField } from "@/components/admin/fields";
+import { HoverZoom } from "@/components/dossier/hover-zoom";
 
 export function PlateViewer({ src }: { src: string }) {
   const [zoom, setZoom] = useState(2);
@@ -10,14 +11,16 @@ export function PlateViewer({ src }: { src: string }) {
 
   return (
     <div>
-      <div className="grid h-72 place-items-center overflow-auto rounded-lg bg-muted p-4">
-        <img
-          src={src}
-          alt="Plaque recadrée"
-          className="rounded"
-          style={{ transform: `scale(${zoom})`, filter: `contrast(${contrast}%) brightness(${brightness}%)` }}
-        />
-      </div>
+      <HoverZoom scale={2}>
+        <div className="grid h-72 place-items-center overflow-hidden bg-muted p-4">
+          <img
+            src={src}
+            alt="Plaque recadrée"
+            className="rounded"
+            style={{ transform: `scale(${zoom})`, filter: `contrast(${contrast}%) brightness(${brightness}%)` }}
+          />
+        </div>
+      </HoverZoom>
       <div className="mt-4 grid gap-5 sm:grid-cols-3">
         <SliderField label="Zoom" text={`${zoom.toFixed(1).replace(".", ",")}×`} value={zoom} onChange={setZoom} min={1} max={4} step={0.1} />
         <SliderField label="Contraste" text={`${contrast} %`} value={contrast} onChange={setContrast} min={60} max={200} step={5} />

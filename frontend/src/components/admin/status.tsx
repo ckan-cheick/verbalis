@@ -1,4 +1,5 @@
 import React from "react";
+import { InfractionTypeInfo } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const TONES = {
@@ -15,8 +16,11 @@ const DETECTION = {
 } as const;
 
 /** Whether the AI really checks an infraction today. */
-export function DetectionStatus({ status }: { status: keyof typeof DETECTION }) {
-  return <Status tone={DETECTION[status].tone}>{DETECTION[status].label}</Status>;
+export function DetectionStatus({ infraction }: { infraction: InfractionTypeInfo }) {
+  if (!infraction.is_active) return <Status tone="danger">Désactivée</Status>;
+  if (!infraction.is_builtin) return <Status tone="off">Non détectée</Status>;
+  const { tone, label } = DETECTION[infraction.pipeline_status];
+  return <Status tone={tone}>{label}</Status>;
 }
 
 /** A state in words; the dot only repeats it. */

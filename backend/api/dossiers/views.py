@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from accounts.permissions import IsMFAVerified, IsWorkerToken, RequirePermission
 from audit.models import AuditLog
 from audit.services import get_client_ip, record_audit
+from cameras.ai_status import watched_codes
 from cameras.models import Camera, InfractionType
 from registry.models import normalize_plate
 from registry.services import lookup_plate
@@ -994,7 +995,7 @@ class InternalClaimJobView(APIView):
                     "condition_tag": job.condition_tag,
                     "pre_event_seconds": job.pre_event_seconds,
                     "post_event_seconds": job.post_event_seconds,
-                    "infraction_types": list(job.camera.infraction_types.values_list("code", flat=True)),
+                    "infraction_types": watched_codes(job.camera),
                     "roi_config": job.camera.roi_config,
                     "attempt": job.attempts,
                     # What an interrupted attempt already submitted, not to be created twice.
