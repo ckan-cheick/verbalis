@@ -90,7 +90,7 @@ docker compose exec api python manage.py purge_expired_evidence --dry-run
 docker compose logs -f worker
 ```
 
-À chaque envoi sur `main` et à chaque pull request, GitHub refait une installation neuve, lance tous les tests et analyse une vraie vidéo (`.github/workflows/ci.yml`).
+Des tests automatiques sont prêts pour GitHub (`.github/workflows/ci.yml`) : installation neuve, tous les tests et analyse d'une vraie vidéo. Ils sont désactivés pour l'instant ; pour les activer : `gh workflow enable ci.yml`.
 
 ---
 
