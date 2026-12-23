@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, FileDown } from "lucide-react";
 import { Status } from "@/components/admin/status";
 import { DetailList, DossierStatus, Notice, Plate, Score } from "@/components/display";
+import { CitationPanel } from "@/components/dossier/citation";
 import { ClipPlayer } from "@/components/dossier/clip-player";
 import { DecisionPanel } from "@/components/dossier/decision-panel";
 import { Evidence } from "@/components/dossier/evidence";
@@ -37,7 +38,13 @@ function Media({ dossier }: { dossier: DossierDetail }) {
   const annotated = file("SNAPSHOT_ANNOTATED");
   const raw = file("SNAPSHOT_RAW");
   const plate = file("PLATE_CROP");
-  const missing = <Notice>Ce média n&apos;est pas disponible.</Notice>;
+  const missing = (
+    <Notice>
+      {dossier.evidence_purged_at
+        ? `Ce média a été supprimé le ${formatDate(dossier.evidence_purged_at)}, à la fin de sa durée de conservation.`
+        : "Ce média n'est pas disponible."}
+    </Notice>
+  );
   const image = (item: EvidenceFileItem | undefined, alt: string) =>
     item ? <img src={item.url} alt={alt} className="mx-auto max-h-[520px] w-full rounded-lg bg-muted object-contain" /> : missing;
 
@@ -364,7 +371,8 @@ export default function DossierDetailPage() {
 
       <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Media dossier={dossier} />
-        <div className="lg:sticky lg:top-4 lg:row-span-2">
+        <div className="grid gap-4 lg:sticky lg:top-4 lg:row-span-2">
+          {dossier.status === "VALIDATED" ? <CitationPanel dossier={dossier} /> : null}
           <DecisionPanel key={dossier.id} dossier={dossier} />
         </div>
         <Tabs defaultValue="event" className="min-w-0 border-t pt-5">

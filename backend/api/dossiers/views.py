@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-import hashlib
+import math
 import random
+import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, F, Q, Value
+from django.db.models.functions import Coalesce, NullIf
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -24,6 +26,7 @@ from cameras.models import Camera, InfractionType
 from registry.models import normalize_plate
 from registry.services import lookup_plate
 
+from .citations import cite
 from .minio_client import get_s3_client, stream_object, verify_object_integrity
 from .models import (
     Decision,
@@ -33,6 +36,7 @@ from .models import (
     EvidenceFile,
     VideoJob,
 )
+from .retention import align_evidence_lock
 from .serializers import (
     MEDIA_SIGNER_SALT,
     DecisionInputSerializer,
@@ -91,7 +95,32 @@ def _evaluate_supervision_flag(
     return (len(reasons) > 0, " • ".join(reasons))
 
 
-def filter_dossiers_queryset(request):
+PURGED_EVIDENCE = {
+    "detail": (
+        "Les preuves de ce dossier ont été supprimées à la fin de leur durée de conservation : "
+        "il ne peut plus être que rejeté."
+    )
+}
+
+
+DOSSIER_ORDERS = {
+    "event_timestamp": F("event_timestamp"),
+    "created_at": F("created_at"),
+    "reference": F("reference"),
+    "helmet_no_helmet_score": F("helmet_no_helmet_score"),
+    "status": F("status"),
+    "place": Coalesce("camera__site__name", "camera__name"),
+    # Same choice as Dossier.display_plate.
+    "plate": Coalesce(
+        NullIf("plate_corrected", Value("")),
+        NullIf("plate_normalized", Value("")),
+        NullIf("plate_raw_ocr", Value("")),
+        Value("INCONNUE"),
+    ),
+}
+
+
+def filter_dossiers_queryset(request, any_status: bool = False):
     qs = (
         Dossier.objects.select_related(
             "camera",
@@ -121,7 +150,7 @@ def filter_dossiers_queryset(request):
     max_score = request.query_params.get("max_score")
     req_sup = request.query_params.get("requires_supervision")
 
-    if status_filter and status_filter != "ALL":
+    if status_filter and status_filter != "ALL" and not any_status:
         qs = qs.filter(status=status_filter)
     if camera_id and camera_id != "ALL":
         qs = qs.filter(Q(camera__id=camera_id) if camera_id.isdigit() else Q(camera__code=camera_id))
@@ -131,16 +160,21 @@ def filter_dossiers_queryset(request):
         qs = qs.filter(camera__site__code=site_filter)
     if category_filter and category_filter != "ALL":
         qs = qs.filter(Q(category=category_filter) | Q(infraction_type__code=category_filter))
-    if q:
-        norm = normalize_plate(q)
-        qs = qs.filter(
-            Q(reference__icontains=q)
-            | Q(plate_raw_ocr__icontains=q)
-            | Q(plate_normalized__icontains=norm)
-            | Q(plate_corrected__icontains=norm)
-            | Q(camera__name__icontains=q)
-            | Q(matched_vehicle__owner__full_name__icontains=q)
+    # Every word must be found somewhere, accents or not: "sekou bamako" finds Sékou at Bamako.
+    for word in q.split():
+        match = (
+            Q(reference__icontains=word)
+            | Q(plate_raw_ocr__icontains=word)
+            | Q(plate_corrected__icontains=word)
+            | Q(camera__code__icontains=word)
+            | Q(camera__name__unaccent__icontains=word)
+            | Q(camera__site__name__unaccent__icontains=word)
+            | Q(matched_vehicle__owner__full_name__unaccent__icontains=word)
         )
+        norm = normalize_plate(word)
+        if norm:
+            match |= Q(plate_normalized__icontains=norm) | Q(plate_corrected__icontains=norm)
+        qs = qs.filter(match)
     if min_score not in (None, ""):
         try:
             qs = qs.filter(helmet_no_helmet_score__gte=float(min_score))
@@ -154,18 +188,19 @@ def filter_dossiers_queryset(request):
     if req_sup in ("true", "1"):
         qs = qs.filter(requires_supervision=True)
 
-    ordering = request.query_params.get("ordering", "-event_timestamp")
-    allowed_orders = {
-        "-event_timestamp",
-        "event_timestamp",
-        "-helmet_no_helmet_score",
-        "helmet_no_helmet_score",
-        "-created_at",
-        "reference",
-    }
-    if ordering in allowed_orders:
-        qs = qs.order_by(ordering)
-    return qs
+    ordering = request.query_params.get("ordering", "")
+    column = DOSSIER_ORDERS.get(ordering.removeprefix("-"))
+    if column is None:
+        ordering, column = "-event_timestamp", F("event_timestamp")
+    # The id settles ties, so that no dossier is skipped or repeated from one page to the next.
+    return qs.order_by(column.desc() if ordering.startswith("-") else column.asc(), "id")
+
+
+def _page_number(request, name: str, default: int, maximum: int) -> int:
+    try:
+        return min(max(int(request.query_params.get(name, default)), 1), maximum)
+    except ValueError:
+        return default
 
 
 class DossierListView(APIView):
@@ -173,6 +208,17 @@ class DossierListView(APIView):
 
     def get(self, request):
         qs = filter_dossiers_queryset(request)
+        page_size = _page_number(request, "page_size", 20, 100)
+        count = qs.count()
+        # A page emptied since it was displayed falls back to the last one.
+        page = _page_number(request, "page", 1, max(1, math.ceil(count / page_size)))
+        # For the status tabs: same filters, every status.
+        by_status = dict(
+            filter_dossiers_queryset(request, any_status=True)
+            .order_by()
+            .values_list("status")
+            .annotate(total=Count("id"))
+        )
         kpi_counts = Dossier.objects.aggregate(
             total=Count("id"),
             to_review=Count("id", filter=Q(status="TO_REVIEW")),
@@ -180,8 +226,21 @@ class DossierListView(APIView):
             validated=Count("id", filter=Q(status="VALIDATED")),
             rejected=Count("id", filter=Q(status="REJECTED")),
         )
-        serializer = DossierListSerializer(qs, many=True, context={"request": request})
-        return Response({"kpis": kpi_counts, "count": qs.count(), "results": serializer.data})
+        rows = qs[(page - 1) * page_size : page * page_size]
+        serializer = DossierListSerializer(rows, many=True, context={"request": request})
+        return Response(
+            {
+                "kpis": kpi_counts,
+                "count": count,
+                "page": page,
+                "page_size": page_size,
+                "status_counts": {
+                    "ALL": sum(by_status.values()),
+                    **{value: by_status.get(value, 0) for value in Dossier.Status.values},
+                },
+                "results": serializer.data,
+            }
+        )
 
 
 class DossierDetailView(APIView):
@@ -228,6 +287,28 @@ class DossierDetailView(APIView):
         return Response(serializer.data)
 
 
+def dossier_detail_response(request, dossier_id) -> Response:
+    """The dossier as the page shows it, after a change."""
+    dossier = (
+        Dossier.objects.select_related(
+            "camera",
+            "camera__zone",
+            "camera__site",
+            "camera__site__region",
+            "camera__site__circonscription",
+            "infraction_type",
+            "matched_vehicle",
+            "matched_vehicle__owner",
+            "video_job",
+            "citation",
+        )
+        .prefetch_related("evidence_files", "decisions", "decisions__decided_by", "matched_vehicle__documents")
+        .get(id=dossier_id)
+    )
+    audit_logs = AuditLog.objects.filter(target_id=str(dossier.id)).order_by("-sequence_number")[:50]
+    return Response(DossierDetailSerializer(dossier, context={"request": request, "audit_logs": audit_logs}).data)
+
+
 class DossierDecideView(APIView):
     permission_classes = [IsAuthenticated, IsMFAVerified, RequirePermission("dossiers:decide")]
 
@@ -250,6 +331,8 @@ class DossierDecideView(APIView):
         serializer = DecisionInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         outcome = serializer.validated_data["outcome"]
+        if dossier.evidence_purged_at and outcome != "REJECTED":
+            return Response(PURGED_EVIDENCE, status=status.HTTP_409_CONFLICT)
         reason_code = serializer.validated_data["reason_code"]
         reason_detail = serializer.validated_data.get("reason_detail", "").strip()
         plate_correction = serializer.validated_data.get("plate_correction", "").strip().upper()
@@ -326,30 +409,11 @@ class DossierDecideView(APIView):
                 ip_address=ip,
             )
 
-        dossier = (
-            Dossier.objects.select_related(
-                "camera",
-                "camera__zone",
-                "camera__site",
-                "camera__site__region",
-                "camera__site__circonscription",
-                "infraction_type",
-                "matched_vehicle",
-                "matched_vehicle__owner",
-                "video_job",
-            )
-            .prefetch_related(
-                "evidence_files",
-                "decisions",
-                "decisions__decided_by",
-                "matched_vehicle__documents",
-            )
-            .get(id=dossier.id)
-        )
-        audit_logs = AuditLog.objects.filter(target_id=str(dossier.id)).order_by("-sequence_number")[:50]
-        return Response(
-            DossierDetailSerializer(dossier, context={"request": request, "audit_logs": audit_logs}).data
-        )
+        if dossier.status in (Dossier.Status.VALIDATED, Dossier.Status.REJECTED):
+            align_evidence_lock(dossier)
+        if dossier.status == Dossier.Status.VALIDATED:
+            cite(dossier.id, request.user, ip)
+        return dossier_detail_response(request, dossier.id)
 
 
 class DossierSuperviseView(APIView):
@@ -400,6 +464,8 @@ class DossierSuperviseView(APIView):
                 {"detail": "La supervision doit trancher par VALIDATED ou REJECTED."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if dossier.evidence_purged_at and outcome != "REJECTED":
+            return Response(PURGED_EVIDENCE, status=status.HTTP_409_CONFLICT)
         reason_code = serializer.validated_data["reason_code"]
         reason_detail = serializer.validated_data.get("reason_detail", "").strip()
         plate_correction = serializer.validated_data.get("plate_correction", "").strip().upper()
@@ -451,30 +517,10 @@ class DossierSuperviseView(APIView):
                 ip_address=ip,
             )
 
-        dossier = (
-            Dossier.objects.select_related(
-                "camera",
-                "camera__zone",
-                "camera__site",
-                "camera__site__region",
-                "camera__site__circonscription",
-                "infraction_type",
-                "matched_vehicle",
-                "matched_vehicle__owner",
-                "video_job",
-            )
-            .prefetch_related(
-                "evidence_files",
-                "decisions",
-                "decisions__decided_by",
-                "matched_vehicle__documents",
-            )
-            .get(id=dossier.id)
-        )
-        audit_logs = AuditLog.objects.filter(target_id=str(dossier.id)).order_by("-sequence_number")[:50]
-        return Response(
-            DossierDetailSerializer(dossier, context={"request": request, "audit_logs": audit_logs}).data
-        )
+        align_evidence_lock(dossier)
+        if dossier.status == Dossier.Status.VALIDATED:
+            cite(dossier.id, request.user, ip)
+        return dossier_detail_response(request, dossier.id)
 
 
 class DossierVerifyIntegrityView(APIView):
@@ -484,6 +530,12 @@ class DossierVerifyIntegrityView(APIView):
         dossier = Dossier.objects.prefetch_related("evidence_files").filter(id=dossier_id).first()
         if dossier is None:
             return Response({"detail": "Dossier introuvable."}, status=status.HTTP_404_NOT_FOUND)
+
+        if dossier.evidence_purged_at:
+            return Response(
+                {"detail": "Les preuves de ce dossier ont été supprimées à la fin de leur durée de conservation."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         results = [verify_object_integrity(ev) for ev in dossier.evidence_files.all()]
         all_ok = bool(results) and all(r["sha256_match"] for r in results)
@@ -626,7 +678,28 @@ class PreloadedVideosView(APIView):
                         "description": gt.get("description", "Vidéo de test locale"),
                     }
                 )
-        return Response({"results": results})
+        return Response({"results": results, "max_upload_mb": settings.VIDEO_UPLOAD_MAX_MB})
+
+
+VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov"}
+
+
+def _video_upload_error(uploaded) -> tuple[str, int] | None:
+    """The browser's own check can be bypassed: look at the size, the extension and the first bytes."""
+    if uploaded.size > settings.VIDEO_UPLOAD_MAX_MB * 1024 * 1024:
+        return (
+            f"La vidéo dépasse la taille maximale de {settings.VIDEO_UPLOAD_MAX_MB} Mo.",
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        )
+    extension = Path(uploaded.name).suffix.lower()
+    head = uploaded.read(12)
+    uploaded.seek(0)
+    is_webm = head[:4] == b"\x1a\x45\xdf\xa3"
+    # "moov", "mdat", "wide" and "free" open QuickTime files older than the ftyp box.
+    is_mp4 = head[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free")
+    if extension not in VIDEO_EXTENSIONS or not (is_webm if extension == ".webm" else is_mp4):
+        return "Ce fichier n'est pas une vidéo MP4, WebM ou MOV.", status.HTTP_400_BAD_REQUEST
+    return None
 
 
 class VideoJobListCreateView(APIView):
@@ -659,22 +732,33 @@ class VideoJobListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        pre_s = float(request.data.get("pre_event_seconds", 2.5))
-        post_s = float(request.data.get("post_event_seconds", 2.5))
+        try:
+            pre_s = float(request.data.get("pre_event_seconds", 2.5))
+            post_s = float(request.data.get("post_event_seconds", 2.5))
+        except (TypeError, ValueError):
+            pre_s = post_s = math.nan
+        if not (math.isfinite(pre_s) and math.isfinite(post_s)):
+            return Response(
+                {"detail": "Les durées avant et après l'événement doivent être des nombres."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         condition_tag = (request.data.get("condition_tag") or "").strip()
 
         uploaded = request.FILES.get("file")
         preloaded = (request.data.get("preloaded_filename") or "").strip()
 
         if uploaded:
+            error = _video_upload_error(uploaded)
+            if error:
+                return Response({"detail": error[0]}, status=error[1])
             uploads_dir = settings.DATA_DIR / "videos" / "uploads"
             uploads_dir.mkdir(parents=True, exist_ok=True)
-            safe_name = f"{timezone.now():%Y%m%d_%H%M%S}_{Path(uploaded.name).name}"
-            dest = uploads_dir / safe_name
+            extension = Path(uploaded.name).suffix.lower()
+            dest = uploads_dir / f"{timezone.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex}{extension}"
             with dest.open("wb") as out:
                 for chunk in uploaded.chunks():
                     out.write(chunk)
-            source_filename = uploaded.name
+            source_filename = Path(uploaded.name).name[-255:]
             video_path = str(dest)
             condition_tag = condition_tag or "upload_utilisateur"
         elif preloaded:
@@ -831,11 +915,58 @@ class StatsSummaryView(APIView):
 # ===== INTERNAL WORKER ENDPOINTS (X-Worker-Token) =====
 
 
+def _release_stale_jobs() -> None:
+    """Hand back the jobs of a worker that stopped, and give up on those that keep stopping it."""
+    cutoff = timezone.now() - timedelta(seconds=settings.VIDEO_JOB_STALE_SECONDS)
+    stale = VideoJob.objects.select_for_update(skip_locked=True).filter(
+        Q(heartbeat_at__lt=cutoff) | Q(heartbeat_at__isnull=True, created_at__lt=cutoff),
+        status=VideoJob.Status.PROCESSING,
+    )
+    for job in stale:
+        gives_up = job.attempts >= settings.VIDEO_JOB_MAX_ATTEMPTS
+        if gives_up:
+            job.status = VideoJob.Status.FAILED
+            job.completed_at = timezone.now()
+            job.error_message = (
+                f"L'analyse s'est interrompue {job.attempts} fois. Vérifiez la vidéo, puis renvoyez-la."
+            )
+        else:
+            job.status = VideoJob.Status.PENDING
+            job.progress_pct = 0.0
+        job.save(update_fields=["status", "progress_pct", "completed_at", "error_message"])
+        record_audit(
+            action="VIDEO_JOB_ABANDONED" if gives_up else "VIDEO_JOB_REQUEUED",
+            actor=None,
+            actor_username_override="vision-worker",
+            actor_role_override="SYSTEM",
+            target_type="VIDEO_JOB",
+            target_id=str(job.id),
+            reason=(
+                f"Analyse abandonnée après {job.attempts} interruptions"
+                if gives_up
+                else "Analyse interrompue, remise en file d'attente"
+            ),
+            metadata={"filename": job.source_filename, "attempts": job.attempts},
+        )
+
+
+def _lost_lease(request, job: VideoJob) -> bool:
+    """True when the job was handed to another attempt since this worker claimed it."""
+    attempt = request.data.get("attempt")
+    return attempt is not None and (
+        str(attempt) != str(job.attempts) or job.status != VideoJob.Status.PROCESSING
+    )
+
+
+LOST_LEASE = {"detail": "Cette analyse a été reprise par une autre tentative."}
+
+
 class InternalClaimJobView(APIView):
     permission_classes = [IsWorkerToken]
 
     def post(self, request):
         with transaction.atomic():
+            _release_stale_jobs()
             job = (
                 VideoJob.objects.select_for_update(skip_locked=True)
                 .select_related("camera")
@@ -847,7 +978,9 @@ class InternalClaimJobView(APIView):
                 return Response({"job": None})
             job.status = VideoJob.Status.PROCESSING
             job.progress_pct = 1.0
-            job.save(update_fields=["status", "progress_pct"])
+            job.attempts += 1
+            job.heartbeat_at = timezone.now()
+            job.save(update_fields=["status", "progress_pct", "attempts", "heartbeat_at"])
 
         return Response(
             {
@@ -863,6 +996,9 @@ class InternalClaimJobView(APIView):
                     "post_event_seconds": job.post_event_seconds,
                     "infraction_types": list(job.camera.infraction_types.values_list("code", flat=True)),
                     "roi_config": job.camera.roi_config,
+                    "attempt": job.attempts,
+                    # What an interrupted attempt already submitted, not to be created twice.
+                    "existing_dossiers": list(job.dossiers.values("track_id", "category")),
                 }
             }
         )
@@ -871,10 +1007,14 @@ class InternalClaimJobView(APIView):
 class InternalJobProgressView(APIView):
     permission_classes = [IsWorkerToken]
 
+    @transaction.atomic
     def patch(self, request, job_id):
-        job = VideoJob.objects.filter(id=job_id).first()
+        job = VideoJob.objects.select_for_update().filter(id=job_id).first()
         if not job:
             return Response({"detail": "Job introuvable."}, status=404)
+        if _lost_lease(request, job):
+            return Response(LOST_LEASE, status=status.HTTP_409_CONFLICT)
+        job.heartbeat_at = timezone.now()
 
         for field in (
             "status",
@@ -974,7 +1114,27 @@ class InternalCreateDossierView(APIView):
         else:
             event_ts = timezone.now()
 
+        track_id = int(data.get("track_id", 0))
         with transaction.atomic():
+            if not is_live_session:
+                job = VideoJob.objects.select_for_update().select_related("camera").get(pk=job.pk)
+                if _lost_lease(request, job):
+                    return Response(LOST_LEASE, status=status.HTTP_409_CONFLICT)
+                # A track is reported once per infraction: a second submission is a retry.
+                known = (
+                    job.dossiers.filter(track_id=track_id, category=category_code).first()
+                    if "attempt" in data
+                    else None
+                )
+                if known:
+                    return Response(
+                        {
+                            "id": str(known.id),
+                            "reference": known.reference,
+                            "plate_match_status": known.plate_match_status,
+                            "requires_supervision": known.requires_supervision,
+                        }
+                    )
             ref = _next_dossier_reference()
             dossier = Dossier.objects.create(
                 reference=ref,
@@ -989,7 +1149,7 @@ class InternalCreateDossierView(APIView):
                 category=category_code,
                 infraction_type=inf_type_obj,
                 status=Dossier.Status.TO_REVIEW,
-                track_id=int(data.get("track_id", 0)),
+                track_id=track_id,
                 vehicle_det_score=float(data.get("vehicle_det_score", 0.0)),
                 helmet_no_helmet_score=helmet_score,
                 rider_predictions=data.get("rider_predictions", {}),

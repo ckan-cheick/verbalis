@@ -2,21 +2,33 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
 import tempfile
 import threading
 import time
 import uuid
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import cv2
 import numpy as np
 import requests
 
-from .processor import MotorcycleTrackRecord, VisionPipeline, _draw_annotations, _sharpness
+from .plate import PlateResult
+from .processor import (
+    MotorcycleTrackRecord,
+    VisionPipeline,
+    _clamp_bbox,
+    _draw_annotations,
+    _sharpness,
+    add_cabin_sample,
+    cabin_infractions,
+    draw_cabin_snapshot,
+    draw_red_light_snapshot,
+    new_cabin_record,
+)
 from .red_light import RedLightAnalyzer
 from .ring_buffer import CircularFrameBuffer, encode_jpegs_to_mp4
 from .storage import EvidenceUploader
@@ -66,12 +78,86 @@ def _resolve_loop_path(stream_url: str, data_dir: Path) -> Path:
     return p
 
 
+def open_stream(url: str, data_dir: Path) -> tuple[Optional[cv2.VideoCapture], bool, Optional[str]]:
+    """Returns (cap_or_none, is_http_jpg_snapshot, error_msg)."""
+    url = url.strip()
+    lower = url.lower()
+    if lower.startswith(("http://", "https://")) and lower.split("?")[0].endswith((".jpg", ".jpeg")):
+        return None, True, None
+
+    if lower.startswith("loop://"):
+        path = _resolve_loop_path(url, data_dir)
+        if not path.is_file():
+            return None, False, f"Vidéo locale introuvable : {path.name}"
+        cap = cv2.VideoCapture(str(path))
+        if not cap.isOpened():
+            return None, False, f"Impossible d'ouvrir {path.name}"
+        return cap, False, None
+
+    # RTSP / HTTP MJPEG
+    if lower.startswith(("rtsp://", "rtsps://")):
+        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;5000000"
+    cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+    if not cap.isOpened():
+        return None, False, "Flux inaccessible — vérifiez l'IP du téléphone, le Wi-Fi et l'appli caméra."
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    return cap, False, None
+
+
+def read_snapshot(url: str) -> Optional[np.ndarray]:
+    resp = requests.get(url, timeout=4)
+    resp.raise_for_status()
+    return cv2.imdecode(np.frombuffer(resp.content, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+
+VEHICLE_CLASSES = ("motorcycle", "car", "bus", "truck", "bicycle")
+CABIN_CLASSES = ("car", "truck", "bus")
+# Longest gap between two analysed frames before the positions known so far mean nothing:
+# a new vehicle could otherwise inherit an old track and "cross" the line in one jump.
+MAX_ANALYSIS_GAP_S = 3.0
+# Frames without news of a vehicle before it is forgotten.
+STALE_AFTER_FRAMES = 40
+MAX_CABIN_SAMPLES = 8
+
+
+@dataclass
+class LiveEvent:
+    """A detected infraction, kept until the end of its clip is filmed."""
+
+    category: str
+    track_id: int
+    score: float
+    det_score: float
+    predictions: Dict[str, Any]
+    frame: np.ndarray
+    frame_index: int
+    bbox: Tuple[int, int, int, int]
+    crop_bbox: Tuple[int, int, int, int]
+    draw: Callable[[Optional[PlateResult]], np.ndarray]
+    clip_frames: List[bytes]
+    post_remaining: int
+    plate: Optional[PlateResult] = None
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    pre_frames: int = 0
+
+    def __post_init__(self) -> None:
+        self.pre_frames = len(self.clip_frames)
+
+
+def _encode_jpeg(image: np.ndarray, quality: int) -> bytes:
+    ok, encoded = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        raise RuntimeError("Encodage JPEG impossible.")
+    return encoded.tobytes()
+
+
 class CameraStreamRunner:
     """
     Continuously reads a single camera stream (RTSP, HTTP MJPEG, HTTP JPEG snapshot,
-    or loop://<filename.mp4>), runs throttled ONNX detection/helmet/plate inference,
-    writes atomic annotated preview frames to /data/live/<code>.jpg, and emits
-    WORM dossiers on confirmed no-helmet tracks (with anti-spam cooldown).
+    or loop://<filename.mp4>), runs the analyses enabled on the camera (helmet, red light,
+    seat belt, phone), writes atomic annotated preview frames to /data/live/<code>.jpg,
+    and emits a WORM dossier for each confirmed infraction.
     """
 
     def __init__(
@@ -89,11 +175,6 @@ class CameraStreamRunner:
         self.cam_id: int = int(cam_config["id"])
         self.cam_code: str = str(cam_config["code"])
         self.stream_url: str = str(cam_config["stream_url"])
-        self.infraction_types: set[str] = set(cam_config.get("infraction_types") or ["NO_HELMET_MOTO"])
-        self.roi_config: Dict[str, Any] = cam_config.get("roi_config") or {}
-        self.red_light_analyzer = (
-            RedLightAnalyzer(self.roi_config) if "RED_LIGHT" in self.infraction_types else None
-        )
         self.pipeline = pipeline
         self.uploader = uploader
         self.api_base = api_base.rstrip("/")
@@ -101,13 +182,66 @@ class CameraStreamRunner:
         self.inference_lock = inference_lock
         self.data_dir = data_dir
         self.live_dir = data_dir / "live"
-        self.target_interval = 1.0 / max(1.0, target_fps)
+        self.target_fps = max(1.0, target_fps)
+        self.target_interval = 1.0 / self.target_fps
         self.emit_cooldown_s = emit_cooldown_s
 
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._last_heartbeat = 0.0
-        self._last_emit_ts = 0.0
+        self._last_emit: Dict[str, float] = {}
+
+        self.frame_idx = 0
+        # Frames actually filmed per second, slower than the target on a loaded machine.
+        self.cadence = self.target_fps
+        self._last_analysis = 0.0
+        self._events: List[LiveEvent] = []
+        # The manager writes the settings, the stream thread applies them between two frames.
+        self._settings = self._read_settings(cam_config)
+        self._applied: Optional[tuple] = None
+        self._apply_settings()
+        self._reset_stream()
+
+    @staticmethod
+    def _read_settings(cam_config: Dict[str, Any]) -> tuple:
+        return (
+            frozenset(cam_config.get("infraction_types") or ["NO_HELMET_MOTO"]),
+            cam_config.get("roi_config") or {},
+        )
+
+    def update_config(self, cam_config: Dict[str, Any]) -> None:
+        """Take new zones and infractions into account without restarting the stream."""
+        self._settings = self._read_settings(cam_config)
+
+    def _apply_settings(self) -> None:
+        settings = self._settings
+        if settings == self._applied:
+            return
+        first = self._applied is None
+        self._applied = settings
+        self.infraction_types, self.roi_config = settings
+        self._reset_tracking()
+        if not first:
+            logger.info(
+                f"Settings updated for {self.cam_code}",
+                extra={"event": "live_settings_updated", "camera": self.cam_code},
+            )
+
+    def _reset_tracking(self) -> None:
+        self.tracker = ByteTracker(high_thresh=self.pipeline.det_conf, low_thresh=0.18)
+        self.moto_records: Dict[int, MotorcycleTrackRecord] = {}
+        self.cabin_records: Dict[int, Dict[str, Any]] = {}
+        self.red_light_analyzer = (
+            RedLightAnalyzer(self.roi_config) if "RED_LIGHT" in self.infraction_types else None
+        )
+
+    def _reset_stream(self) -> None:
+        """The next frame does not follow the previous one: the clips stop here."""
+        self._flush_events()
+        self.ring = CircularFrameBuffer(
+            fps=self.target_fps, pre_seconds=2.5, post_seconds=2.5, jpeg_quality=80
+        )
+        self._reset_tracking()
 
     def start(self) -> None:
         self._thread = threading.Thread(
@@ -147,159 +281,344 @@ class CameraStreamRunner:
         except Exception:
             pass
 
-    def _open_capture(self) -> tuple[Optional[cv2.VideoCapture], bool, Optional[str]]:
-        """Returns (cap_or_none, is_http_jpg_snapshot, error_msg)."""
-        url = self.stream_url.strip()
-        lower = url.lower()
-        if lower.startswith(("http://", "https://")) and lower.split("?")[0].endswith((".jpg", ".jpeg")):
-            return None, True, None
+    # ----- Detection -----
 
-        if lower.startswith("loop://"):
-            path = _resolve_loop_path(url, self.data_dir)
-            if not path.is_file():
-                return None, False, f"Vidéo locale introuvable : {path.name}"
-            cap = cv2.VideoCapture(str(path))
-            if not cap.isOpened():
-                return None, False, f"Impossible d'ouvrir {path.name}"
-            return cap, False, None
+    def _open_event(self, event: LiveEvent) -> None:
+        self._last_emit[event.category] = time.monotonic()
+        self._events.append(event)
 
-        # RTSP / HTTP MJPEG
-        if lower.startswith(("rtsp://", "rtsps://")):
-            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;5000000"
-        cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
-        if not cap.isOpened():
-            return None, False, "Flux inaccessible — vérifiez l'IP du téléphone, le Wi-Fi et l'appli caméra."
-        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        return cap, False, None
+    def _cooled_down(self, category: str) -> bool:
+        """A vehicle whose track is lost and found again must not open two dossiers."""
+        last = self._last_emit.get(category)
+        return last is None or time.monotonic() - last >= self.emit_cooldown_s
 
-    def _read_snapshot_jpeg(self) -> Optional[np.ndarray]:
-        resp = requests.get(self.stream_url, timeout=4)
-        resp.raise_for_status()
-        arr = np.frombuffer(resp.content, dtype=np.uint8)
-        frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-        return frame
+    def _analyse(self, frame: np.ndarray) -> List[Track]:
+        """One frame through the models. The caller holds the inference lock."""
+        now = time.monotonic()
+        if self._last_analysis and now - self._last_analysis > MAX_ANALYSIS_GAP_S:
+            self._reset_tracking()
 
-    def _emit_live_dossier(self, rec: MotorcycleTrackRecord, ring: CircularFrameBuffer, fps_est: float) -> None:
-        tmp_dir = Path(tempfile.mkdtemp(prefix=f"live_{self.cam_code}_"))
+        dets = self.pipeline.detector.detect(frame)
+        if self.red_light_analyzer is not None:
+            self.red_light_analyzer.update_light_state(
+                frame, [d for d in dets if d.class_name == "traffic_light"]
+            )
+        tracks = self.tracker.update([d for d in dets if d.class_name in VEHICLE_CLASSES], self.frame_idx)
+
+        self._check_red_light(frame, tracks)
+        if "NO_HELMET_MOTO" in self.infraction_types:
+            persons = [d for d in dets if d.class_name == "person"]
+            for track in tracks:
+                if track.class_name == "motorcycle":
+                    self._check_helmet(frame, track, persons)
+        self._check_cabin(frame, tracks)
+
+        for records, last_seen in (
+            (self.moto_records, lambda rec: rec.last_frame),
+            (self.cabin_records, lambda rec: rec["last_frame"]),
+        ):
+            for track_id in [t for t, rec in records.items() if self.frame_idx - last_seen(rec) > STALE_AFTER_FRAMES]:
+                del records[track_id]
+        # Taken at the end: a slow analysis is not a gap.
+        self._last_analysis = time.monotonic()
+        return tracks
+
+    def _check_red_light(self, frame: np.ndarray, tracks: List[Track]) -> None:
+        analyzer = self.red_light_analyzer
+        if analyzer is None or not analyzer.is_stop_line_configured:
+            return
+        for track in tracks:
+            # Reported once per track by the analyzer itself. No cooldown: two vehicles that
+            # follow each other through the light are two infractions.
+            crossing = analyzer.check_track_crossing(track.track_id, track.bbox, frame.shape)
+            if crossing is None:
+                continue
+            bbox = _clamp_bbox(track.bbox, frame.shape)
+            annotated = draw_red_light_snapshot(
+                frame, bbox, track.track_id, crossing.red_confidence, analyzer
+            )
+            self._open_event(
+                LiveEvent(
+                    category="RED_LIGHT",
+                    track_id=track.track_id,
+                    score=round(crossing.red_confidence, 4),
+                    det_score=round(float(track.score), 4),
+                    predictions={
+                        "traffic_light_state": crossing.traffic_light_state,
+                        "red_confidence": crossing.red_confidence,
+                        "stop_line_crossed": True,
+                        "vehicle_class": track.class_name,
+                    },
+                    frame=frame.copy(),
+                    frame_index=self.frame_idx,
+                    bbox=bbox,
+                    crop_bbox=bbox,
+                    draw=lambda _plate, image=annotated: image,
+                    clip_frames=self.ring.snapshot(),
+                    post_remaining=self.ring.max_post_frames,
+                )
+            )
+
+    def _check_helmet(self, frame: np.ndarray, track: Track, persons: list) -> None:
+        rec = self.moto_records.get(track.track_id)
+        if rec is None:
+            rec = MotorcycleTrackRecord(
+                track_id=track.track_id, first_frame=self.frame_idx, last_frame=self.frame_idx
+            )
+            self.moto_records[track.track_id] = rec
+        rec.last_frame = self.frame_idx
+        rec.max_det_score = max(rec.max_det_score, track.score)
+
+        if (track.bbox[3] - track.bbox[1]) >= 60:
+            result = self.pipeline.helmet_clf.classify_motorcycle(frame, track.bbox, persons)
+            area = float(result.crop_bgr.shape[0] * result.crop_bgr.shape[1])
+            quality = _sharpness(result.crop_bgr) * np.sqrt(max(1.0, area))
+            rec.helmet_samples.append(
+                {
+                    "frame_idx": self.frame_idx,
+                    "no_helmet_score": result.no_helmet_score,
+                    "helmet_score": result.helmet_score,
+                    "rider_breakdown": result.rider_breakdown,
+                    "quality": quality,
+                }
+            )
+            if quality > rec.best_quality:
+                rec.best_quality = quality
+                rec.best_frame_bgr = frame.copy()
+                rec.best_union_bbox = result.union_bbox
+                rec.best_moto_bbox = track.bbox
+                rec.best_frame_index = self.frame_idx
+                rec.best_helmet_result = result
+
+            if rec.aggregate_helmet()[0] >= self.pipeline.helmet_thr:
+                if not rec.clip_started:
+                    rec.clip_started = True
+                    rec.clip_frames = self.ring.snapshot()
+                if rec.plate_result is None:
+                    rec.plate_result = self.pipeline.plate_reader.read_plate(frame, result.union_bbox)
+
+        score, _, breakdown = rec.aggregate_helmet()
+        if (
+            rec.emitted
+            or len(rec.helmet_samples) < 2
+            or score < self.pipeline.helmet_thr
+            or not self._cooled_down("NO_HELMET_MOTO")
+        ):
+            return
+        rec.emitted = True
+        # The record keeps changing while the clip is filmed: the dossier shows it as it is now.
+        frozen = replace(rec, helmet_samples=list(rec.helmet_samples))
+        self._open_event(
+            LiveEvent(
+                category="NO_HELMET_MOTO",
+                track_id=rec.track_id,
+                score=score,
+                det_score=round(rec.max_det_score, 4),
+                predictions=breakdown,
+                frame=rec.best_frame_bgr,
+                frame_index=rec.best_frame_index,
+                bbox=rec.best_union_bbox,
+                crop_bbox=rec.best_union_bbox,
+                draw=lambda plate: self._draw_helmet(replace(frozen, plate_result=plate)),
+                clip_frames=list(rec.clip_frames),
+                post_remaining=self.ring.max_post_frames,
+                plate=rec.plate_result,
+                metadata={"samples_evaluated": len(rec.helmet_samples)},
+            )
+        )
+
+    def _draw_helmet(self, rec: MotorcycleTrackRecord) -> np.ndarray:
+        track = Track(
+            track_id=rec.track_id,
+            class_id=3,
+            class_name="motorcycle",
+            bbox=rec.best_moto_bbox or tuple(float(v) for v in rec.best_union_bbox),
+            score=rec.max_det_score,
+            kf=None,  # type: ignore
+        )
+        return _draw_annotations(
+            rec.best_frame_bgr,
+            [track],
+            {rec.track_id: rec},
+            self.cam_code,
+            rec.best_frame_index,
+            self.target_fps,
+            plate_bbox=rec.plate_result.plate_bbox if rec.plate_result else None,
+            highlight_track_id=rec.track_id,
+        )
+
+    def _check_cabin(self, frame: np.ndarray, tracks: List[Track]) -> None:
+        seatbelt = "NO_SEATBELT" in self.infraction_types
+        phone = "PHONE_DRIVING" in self.infraction_types
+        classifier = self.pipeline.cabin_clf
+        if not (seatbelt or phone) or not classifier.available:
+            return
+
+        waiting = []
+        for track in tracks:
+            if track.class_name not in CABIN_CLASSES:
+                continue
+            rec = self.cabin_records.get(track.track_id)
+            if rec is None:
+                rec = {**new_cabin_record(track, self.frame_idx), "reported": set()}
+                self.cabin_records[track.track_id] = rec
+            rec["last_frame"] = self.frame_idx
+            rec["det_score"] = max(rec["det_score"], track.score)
+            if len(rec["samples"]) < MAX_CABIN_SAMPLES:
+                waiting.append((track, rec))
+
+        # This model is the slowest: one vehicle per frame, the least examined first.
+        waiting.sort(key=lambda item: len(item[1]["samples"]))
+        for track, rec in waiting:
+            cabin = classifier.analyze_cabin(
+                frame,
+                track.bbox,
+                detector=self.pipeline.detector if phone else None,
+                check_seatbelt=seatbelt,
+                check_phone=phone,
+            )
+            if cabin is not None:  # None: the vehicle is still too far away.
+                add_cabin_sample(rec, cabin, frame, track.bbox, self.frame_idx)
+                break
+
+        for rec in self.cabin_records.values():
+            if rec["last_frame"] != self.frame_idx:
+                continue
+            found, predictions = cabin_infractions(rec, classifier, seatbelt, phone)
+            for category, score, label in found:
+                if category in rec["reported"] or not self._cooled_down(category):
+                    continue
+                rec["reported"].add(category)
+                annotated = draw_cabin_snapshot(
+                    rec["best_frame_bgr"], rec["best_bbox"], rec["best_cabin_bbox"], rec["track_id"], label, score
+                )
+                self._open_event(
+                    LiveEvent(
+                        category=category,
+                        track_id=rec["track_id"],
+                        score=score,
+                        det_score=round(rec["det_score"], 4),
+                        predictions=predictions,
+                        frame=rec["best_frame_bgr"],
+                        frame_index=rec["best_frame_idx"],
+                        bbox=rec["best_bbox"],
+                        crop_bbox=rec["best_cabin_bbox"],
+                        draw=lambda _plate, image=annotated: image,
+                        clip_frames=self.ring.snapshot(),
+                        post_remaining=self.ring.max_post_frames,
+                        metadata={"samples_evaluated": len(rec["samples"])},
+                    )
+                )
+
+    # ----- Clips and dossiers -----
+
+    def _feed_clips(self, raw_jpeg: bytes) -> None:
+        """Give the new frame to the clips being filmed, and send those that are complete."""
+        if not raw_jpeg:
+            return
+        for rec in self.moto_records.values():
+            if rec.clip_started and not rec.emitted:
+                # Waiting for the cooldown: keep the most recent seconds only.
+                rec.clip_frames = [*rec.clip_frames, raw_jpeg][-self.ring.max_pre_frames * 3 :]
+        filming = []
+        for event in self._events:
+            event.clip_frames.append(raw_jpeg)
+            event.post_remaining -= 1
+            if event.post_remaining > 0:
+                filming.append(event)
+            else:
+                self._send_event(event)
+        self._events = filming
+
+    def _flush_events(self) -> None:
+        for event in self._events:
+            self._send_event(event)
+        self._events = []
+
+    def _send_event(self, event: LiveEvent) -> None:
+        threading.Thread(target=self._emit_live_dossier, args=(event, self.cadence), daemon=True).start()
+
+    def _emit_live_dossier(self, event: LiveEvent, cadence: float) -> None:
         try:
             self.uploader.ensure_bucket()
-            if rec.plate_result is None or not rec.plate_result.normalized_plate:
-                if rec.best_frame_bgr is not None and rec.best_union_bbox is not None:
-                    with self.inference_lock:
-                        rec.plate_result = self.pipeline.plate_reader.read_plate(
-                            rec.best_frame_bgr, rec.best_union_bbox
-                        )
+            plate = event.plate
+            if plate is None or not plate.normalized_plate:
+                with self.inference_lock:
+                    plate = self.pipeline.plate_reader.read_plate(event.frame, event.bbox)
 
-            clip_path = tmp_dir / "clip.mp4"
-            frames = rec.clip_frames if len(rec.clip_frames) >= 4 else ring.snapshot()
-            encode_jpegs_to_mp4(frames, clip_path, fps=max(3.0, min(15.0, fps_est * 2.0)))
-
-            raw_path = tmp_dir / "raw.jpg"
-            cv2.imwrite(str(raw_path), rec.best_frame_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
-
-            dummy_track = Track(
-                track_id=rec.track_id,
-                class_id=3,
-                class_name="motorcycle",
-                bbox=rec.best_moto_bbox or tuple(float(v) for v in rec.best_union_bbox),
-                score=rec.max_det_score,
-                kf=None,  # type: ignore
-            )
-            ann_snap = _draw_annotations(
-                rec.best_frame_bgr,
-                [dummy_track],
-                {rec.track_id: rec},
-                self.cam_code,
-                rec.best_frame_index,
-                max(1.0, fps_est),
-                plate_bbox=rec.plate_result.plate_bbox if rec.plate_result else None,
-                highlight_track_id=rec.track_id,
-            )
-            ann_path = tmp_dir / "annotated.jpg"
-            cv2.imwrite(str(ann_path), ann_snap, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
-
-            ux1, uy1, ux2, uy2 = rec.best_union_bbox
-            rider_path = tmp_dir / "rider.jpg"
-            cv2.imwrite(str(rider_path), rec.best_frame_bgr[uy1:uy2, ux1:ux2], [int(cv2.IMWRITE_JPEG_QUALITY), 94])
-
-            plate_path = None
-            if rec.plate_result and rec.plate_result.plate_crop_bgr is not None:
-                pc = rec.plate_result.plate_crop_bgr
-                if pc.shape[0] < 120:
-                    sc = 120.0 / max(1, pc.shape[0])
-                    pc = cv2.resize(pc, (int(pc.shape[1] * sc), int(pc.shape[0] * sc)), interpolation=cv2.INTER_CUBIC)
-                plate_path = tmp_dir / "plate.jpg"
-                cv2.imwrite(str(plate_path), pc, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
-
-            ev_uuid = uuid.uuid4().hex[:10]
-            uploaded_files = []
-            specs = [
-                ("CLIP_MP4", clip_path, "video/mp4", "clip.mp4"),
-                ("SNAPSHOT_RAW", raw_path, "image/jpeg", "snapshot_raw.jpg"),
-                ("SNAPSHOT_ANNOTATED", ann_path, "image/jpeg", "snapshot_annotated.jpg"),
-                ("RIDER_CROP", rider_path, "image/jpeg", "rider_crop.jpg"),
-                ("PLATE_CROP", plate_path, "image/jpeg", "plate_crop.jpg"),
+            x1, y1, x2, y2 = event.crop_bbox
+            files = [
+                ("SNAPSHOT_RAW", "snapshot_raw.jpg", _encode_jpeg(event.frame, 92)),
+                ("SNAPSHOT_ANNOTATED", "snapshot_annotated.jpg", _encode_jpeg(event.draw(plate), 92)),
+                ("RIDER_CROP", "rider_crop.jpg", _encode_jpeg(event.frame[y1:y2, x1:x2], 94)),
             ]
-            for kind, p, ct, fname in specs:
-                if p is None or not p.is_file():
-                    continue
-                key = f"dossiers/live_{self.cam_code}/{ev_uuid}/{fname}"
-                uploaded_files.append(self.uploader.upload_file(p, key, ct, kind))
+            if plate and plate.plate_crop_bgr is not None:
+                crop = plate.plate_crop_bgr
+                if crop.shape[0] < 120:
+                    scale = 120.0 / max(1, crop.shape[0])
+                    crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+                files.append(("PLATE_CROP", "plate_crop.jpg", _encode_jpeg(crop, 95)))
 
-            no_s, _, breakdown = rec.aggregate_helmet()
-            payload = {
-                "camera_id": self.cam_id,
-                "camera_code": self.cam_code,
-                "event_timestamp": datetime.now(timezone.utc).isoformat(),
-                "video_offset_seconds": 0.0,
-                "video_fps": round(max(1.0, fps_est), 2),
-                "event_frame_index": rec.best_frame_index,
-                "clip_pre_seconds": 2.5,
-                "clip_post_seconds": 2.5,
-                "track_id": rec.track_id,
-                "vehicle_det_score": round(rec.max_det_score, 4),
-                "helmet_no_helmet_score": no_s,
-                "rider_predictions": breakdown,
-                "plate_raw_ocr": rec.plate_result.raw_text if rec.plate_result else "",
-                "plate_normalized": rec.plate_result.normalized_plate if rec.plate_result else "",
-                "plate_det_score": rec.plate_result.det_score if rec.plate_result else 0.0,
-                "plate_ocr_score": rec.plate_result.ocr_score if rec.plate_result else 0.0,
-                "model_metadata": {
-                    **self.pipeline.model_versions,
-                    "source_mode": "live_stream",
-                    "samples_evaluated": len(rec.helmet_samples),
-                },
-                "evidence_files": uploaded_files,
-            }
+            folder = f"dossiers/live_{self.cam_code}/{uuid.uuid4().hex[:10]}"
+            with tempfile.TemporaryDirectory(prefix=f"live_{self.cam_code}_") as tmp_dir:
+                # Played back at the speed it was filmed.
+                clip = encode_jpegs_to_mp4(event.clip_frames, Path(tmp_dir) / "clip.mp4", fps=cadence)
+                uploaded = [self.uploader.upload_file(clip, f"{folder}/clip.mp4", "video/mp4", "CLIP_MP4")]
+            uploaded += [
+                self.uploader.upload_bytes(data, f"{folder}/{name}", "image/jpeg", kind)
+                for kind, name, data in files
+            ]
+
             resp = requests.post(
                 f"{self.api_base}/internal/dossiers/",
-                json=payload,
+                json={
+                    "camera_id": self.cam_id,
+                    "camera_code": self.cam_code,
+                    "category": event.category,
+                    "event_timestamp": event.occurred_at.isoformat(),
+                    "video_offset_seconds": 0.0,
+                    "video_fps": round(cadence, 2),
+                    "event_frame_index": event.frame_index,
+                    "clip_pre_seconds": round(event.pre_frames / cadence, 1),
+                    "clip_post_seconds": round((len(event.clip_frames) - event.pre_frames) / cadence, 1),
+                    "track_id": event.track_id,
+                    "vehicle_det_score": event.det_score,
+                    "helmet_no_helmet_score": event.score,
+                    "rider_predictions": event.predictions,
+                    "plate_raw_ocr": plate.raw_text if plate else "",
+                    "plate_normalized": plate.normalized_plate if plate else "",
+                    "plate_det_score": plate.det_score if plate else 0.0,
+                    "plate_ocr_score": plate.ocr_score if plate else 0.0,
+                    "model_metadata": {
+                        **self.pipeline.model_versions,
+                        **event.metadata,
+                        "infraction": event.category,
+                        "source_mode": "live_stream",
+                    },
+                    "evidence_files": uploaded,
+                },
                 headers=self.headers,
                 timeout=20,
             )
             resp.raise_for_status()
             logger.info(
-                f"Live dossier emitted for {self.cam_code}: {resp.json().get('reference')}",
+                f"Live dossier emitted for {self.cam_code} [{event.category}]: {resp.json().get('reference')}",
                 extra={"event": "live_dossier_created", "camera": self.cam_code},
             )
         except Exception as exc:
-            logger.error(f"Live dossier emit failed ({self.cam_code}): {exc}")
-        finally:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
+            logger.error(f"Live dossier emit failed ({self.cam_code}, {event.category}): {exc}")
+
+    # ----- Stream -----
 
     def _run(self) -> None:
         is_loop = self.stream_url.lower().startswith("loop://")
-        tracker = ByteTracker(high_thresh=self.pipeline.det_conf, low_thresh=0.18)
-        ring = CircularFrameBuffer(fps=4.0, pre_seconds=2.5, post_seconds=2.5, jpeg_quality=80)
-        moto_records: Dict[int, MotorcycleTrackRecord] = {}
-        frame_idx = 0
         fps_ema = 0.0
         backoff = 1.5
 
         self._report_status("CONNECTING", 0.0, False, "", force=True)
 
         while not self._stop_event.is_set():
-            cap, is_http_jpg, open_err = self._open_capture()
+            cap, is_http_jpg, open_err = open_stream(self.stream_url, self.data_dir)
             if open_err:
                 self._report_status("ERROR", 0.0, False, open_err, force=True)
                 self._stop_event.wait(min(8.0, backoff))
@@ -307,26 +626,31 @@ class CameraStreamRunner:
                 continue
 
             backoff = 1.5
+            self._reset_stream()
+            previous_frame = 0.0
             try:
                 while not self._stop_event.is_set():
                     t0 = time.perf_counter()
+                    if previous_frame:
+                        self.cadence = 0.8 * self.cadence + 0.2 / max(0.05, t0 - previous_frame)
+                    previous_frame = t0
+                    self._apply_settings()
+
                     if is_http_jpg:
-                        frame = self._read_snapshot_jpeg()
+                        frame = read_snapshot(self.stream_url)
                         if frame is None:
                             raise RuntimeError("Image JPEG vide reçue depuis le téléphone.")
                     else:
                         assert cap is not None
                         ok, frame = cap.read()
                         if not ok or frame is None:
-                            if is_loop:
-                                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                                tracker = ByteTracker(high_thresh=self.pipeline.det_conf, low_thresh=0.18)
-                                moto_records.clear()
-                                ok, frame = cap.read()
-                                if not ok or frame is None:
-                                    raise RuntimeError("Fin de lecture vidéo en boucle.")
-                            else:
+                            if not is_loop:
                                 raise RuntimeError("Flux interrompu (caméra déconnectée).")
+                            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                            self._reset_stream()
+                            ok, frame = cap.read()
+                            if not ok or frame is None:
+                                raise RuntimeError("Fin de lecture vidéo en boucle.")
 
                     # Cap width to 1280 for responsive CPU inference
                     h, w = frame.shape[:2]
@@ -334,8 +658,8 @@ class CameraStreamRunner:
                         scale = 1280.0 / w
                         frame = cv2.resize(frame, (1280, int(h * scale)))
 
-                    frame_idx += 1
-                    raw_jpeg = ring.push(frame)
+                    self.frame_idx += 1
+                    self._feed_clips(self.ring.push(frame))
 
                     if not self.inference_lock.acquire(timeout=0.5):
                         # Batch job currently running; still update preview smoothly
@@ -344,99 +668,17 @@ class CameraStreamRunner:
                         self._report_status("ONLINE", fps_ema, True, "")
                         self._stop_event.wait(0.35)
                         continue
-
                     try:
-                        dets = self.pipeline.detector.detect(frame)
-                        person_dets = [d for d in dets if d.class_name == "person"]
-                        traffic_light_dets = [d for d in dets if d.class_name == "traffic_light"]
-                        vehicle_dets = [
-                            d for d in dets if d.class_name in ("motorcycle", "car", "bus", "truck", "bicycle")
-                        ]
-                        if self.red_light_analyzer is not None:
-                            self.red_light_analyzer.update_light_state(frame, traffic_light_dets)
-                        tracks = tracker.update(vehicle_dets, frame_idx)
-
-                        active_moto_ids = set()
-                        for tr in tracks:
-                            if (
-                                "NO_HELMET_MOTO" not in self.infraction_types
-                                or tr.class_name != "motorcycle"
-                            ):
-                                continue
-                            active_moto_ids.add(tr.track_id)
-                            rec = moto_records.get(tr.track_id)
-                            if rec is None:
-                                rec = MotorcycleTrackRecord(
-                                    track_id=tr.track_id,
-                                    first_frame=frame_idx,
-                                    last_frame=frame_idx,
-                                    max_det_score=tr.score,
-                                )
-                                moto_records[tr.track_id] = rec
-                            rec.last_frame = frame_idx
-                            rec.max_det_score = max(rec.max_det_score, tr.score)
-
-                            if (tr.bbox[3] - tr.bbox[1]) >= 60:
-                                h_res = self.pipeline.helmet_clf.classify_motorcycle(frame, tr.bbox, person_dets)
-                                sharp = _sharpness(h_res.crop_bgr)
-                                area = float(h_res.crop_bgr.shape[0] * h_res.crop_bgr.shape[1])
-                                quality = sharp * np.sqrt(max(1.0, area))
-                                rec.helmet_samples.append(
-                                    {
-                                        "frame_idx": frame_idx,
-                                        "no_helmet_score": h_res.no_helmet_score,
-                                        "helmet_score": h_res.helmet_score,
-                                        "rider_breakdown": h_res.rider_breakdown,
-                                        "quality": quality,
-                                    }
-                                )
-                                if quality > rec.best_quality:
-                                    rec.best_quality = quality
-                                    rec.best_frame_bgr = frame.copy()
-                                    rec.best_union_bbox = h_res.union_bbox
-                                    rec.best_moto_bbox = tr.bbox
-                                    rec.best_frame_index = frame_idx
-                                    rec.best_helmet_result = h_res
-
-                                no_s, _, _ = rec.aggregate_helmet()
-                                if no_s >= self.pipeline.helmet_thr:
-                                    if not rec.clip_started:
-                                        rec.clip_started = True
-                                        rec.clip_frames = ring.snapshot()
-                                    if rec.plate_result is None:
-                                        rec.plate_result = self.pipeline.plate_reader.read_plate(
-                                            frame, h_res.union_bbox
-                                        )
+                        tracks = self._analyse(frame)
                     finally:
                         self.inference_lock.release()
 
-                    # Feed active clips & check dossier emit trigger (respect cooldown)
-                    for tid, rec in list(moto_records.items()):
-                        if rec.clip_started and raw_jpeg:
-                            rec.clip_frames.append(raw_jpeg)
-                        no_s, _, _ = rec.aggregate_helmet()
-                        if (
-                            not rec.emitted
-                            and len(rec.helmet_samples) >= 2
-                            and no_s >= self.pipeline.helmet_thr
-                            and (time.monotonic() - self._last_emit_ts) >= self.emit_cooldown_s
-                        ):
-                            rec.emitted = True
-                            self._last_emit_ts = time.monotonic()
-                            threading.Thread(
-                                target=self._emit_live_dossier,
-                                args=(rec, ring, max(1.0, fps_ema)),
-                                daemon=True,
-                            ).start()
-                        # Evict stale tracks
-                        if frame_idx - rec.last_frame > 40:
-                            moto_records.pop(tid, None)
-
-                    dt = max(0.01, time.perf_counter() - t0)
-                    inst_fps = 1.0 / dt
+                    inst_fps = 1.0 / max(0.01, time.perf_counter() - t0)
                     fps_ema = inst_fps if fps_ema == 0.0 else (0.7 * fps_ema + 0.3 * inst_fps)
 
-                    ann = _draw_annotations(frame, tracks, moto_records, self.cam_code, frame_idx, max(1.0, fps_ema))
+                    ann = _draw_annotations(
+                        frame, tracks, self.moto_records, self.cam_code, self.frame_idx, max(1.0, fps_ema)
+                    )
                     if self.red_light_analyzer is not None:
                         self.red_light_analyzer.draw_overlay(ann)
                     ann = _draw_live_banner(ann, self.cam_code, fps_ema, "IA ACTIVE")
@@ -453,6 +695,7 @@ class CameraStreamRunner:
                 self._stop_event.wait(min(8.0, backoff))
                 backoff = min(8.0, backoff * 1.5)
             finally:
+                self._flush_events()
                 if cap is not None:
                     cap.release()
 
@@ -511,6 +754,8 @@ class LiveStreamManager:
                             logger.info(f"Stopping live stream for camera {runner.cam_code}")
                             runner.stop()
                             self._runners.pop(cid, None)
+                        else:
+                            runner.update_config(wanted_by_id[cid])
 
                     # Start newly enabled runners
                     for cid, cfg in wanted_by_id.items():

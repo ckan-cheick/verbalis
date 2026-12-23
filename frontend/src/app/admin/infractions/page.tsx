@@ -8,7 +8,7 @@ import { Column, DataTable, RowTitle } from "@/components/admin/data-table";
 import { ALL, FilterSelect, TextField } from "@/components/admin/fields";
 import { FormDialog, useDialogTarget } from "@/components/admin/form-dialog";
 import { PageHeader } from "@/components/admin/page-header";
-import { Status } from "@/components/admin/status";
+import { DetectionStatus } from "@/components/admin/status";
 import { toast } from "@/components/keyframery/toast";
 
 const percent = (ratio: number) => Math.round(ratio * 1000) / 10;
@@ -40,9 +40,8 @@ export default function InfractionsPage() {
     {
       key: "pipeline",
       header: "Détection",
-      sort: (item) => (item.pipeline_status === "ACTIVE_MVP" ? 0 : 1),
-      cell: (item) =>
-        item.pipeline_status === "ACTIVE_MVP" ? <Status tone="ok">Active</Status> : <Status tone="off">Prévue</Status>,
+      sort: (item) => ["ACTIVE_MVP", "TO_TRAIN", "SCHEMA_READY"].indexOf(item.pipeline_status),
+      cell: (item) => <DetectionStatus status={item.pipeline_status} />,
     },
     {
       key: "threshold",
@@ -98,18 +97,20 @@ export default function InfractionsPage() {
         title={editing?.label ?? ""}
         description={editing ? `Code : ${editing.code}` : undefined}
         submitLabel="Enregistrer"
-        fields={["label", "short_label", "target_vehicles", "legal_reference", "default_supervision_threshold"]}
+        fields={["label", "short_label", "target_vehicles", "legal_reference", "fine_amount_fcfa", "default_supervision_threshold"]}
         initial={{
           label: editing?.label ?? "",
           short_label: editing?.short_label ?? "",
           target_vehicles: editing?.target_vehicles ?? "",
           legal_reference: editing?.legal_reference ?? "",
+          fine_amount_fcfa: String(editing?.fine_amount_fcfa ?? ""),
           default_supervision_threshold: String(percent(editing?.default_supervision_threshold ?? 0.75)),
         }}
         onSubmit={async (values) => {
           if (!editing) return;
           await send("PATCH", `/infraction-types/${editing.id}/`, {
             ...values,
+            fine_amount_fcfa: values.fine_amount_fcfa === "" ? null : Number(values.fine_amount_fcfa),
             default_supervision_threshold: Number(values.default_supervision_threshold) / 100,
           });
           toast.success("Infraction modifiée", { description: values.label });
@@ -122,6 +123,18 @@ export default function InfractionsPage() {
             <TextField name="short_label" label="Intitulé court" required maxLength={60} value={values.short_label} onChange={(v) => set("short_label", v)} error={errors.short_label} />
             <TextField name="target_vehicles" label="Véhicules concernés" required maxLength={80} value={values.target_vehicles} onChange={(v) => set("target_vehicles", v)} error={errors.target_vehicles} />
             <TextField className="sm:col-span-2" name="legal_reference" label="Référence légale" maxLength={200} value={values.legal_reference} onChange={(v) => set("legal_reference", v)} error={errors.legal_reference} />
+            <TextField
+              className="sm:col-span-2"
+              name="fine_amount_fcfa"
+              label="Montant de l'amende (FCFA)"
+              type="number"
+              min={0}
+              step={1}
+              hint="Le montant officiel, imprimé sur les prochains avis. Vide : « À fixer »."
+              value={values.fine_amount_fcfa}
+              onChange={(v) => set("fine_amount_fcfa", v)}
+              error={errors.fine_amount_fcfa}
+            />
             <TextField
               className="sm:col-span-2"
               name="default_supervision_threshold"

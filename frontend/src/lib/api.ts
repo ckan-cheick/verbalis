@@ -196,7 +196,7 @@ export interface InfractionTypeMini {
   id: number;
   code: string;
   short_label: string;
-  pipeline_status: "ACTIVE_MVP" | "SCHEMA_READY";
+  pipeline_status: "ACTIVE_MVP" | "TO_TRAIN" | "SCHEMA_READY";
 }
 
 export interface InfractionTypeInfo extends InfractionTypeMini {
@@ -205,8 +205,8 @@ export interface InfractionTypeInfo extends InfractionTypeMini {
   category_group_display: string;
   target_vehicles: string;
   legal_reference: string;
+  fine_amount_fcfa: number | null;
   required_evidence_kinds: string[];
-  pipeline_status_display: string;
   requires_roi: boolean;
   default_supervision_threshold: number;
   is_active: boolean;
@@ -456,6 +456,7 @@ export interface SyntheticVehicle {
     address: string;
     commune: string;
     phone_synthetic: string;
+    email: string;
     is_synthetic: boolean;
   };
   documents: VehicleDocument[];
@@ -464,7 +465,7 @@ export interface SyntheticVehicle {
 
 export interface EvidenceFileItem {
   id: string;
-  kind: "CLIP_MP4" | "SNAPSHOT_RAW" | "SNAPSHOT_ANNOTATED" | "RIDER_CROP" | "PLATE_CROP";
+  kind: "CLIP_MP4" | "SNAPSHOT_RAW" | "SNAPSHOT_ANNOTATED" | "RIDER_CROP" | "PLATE_CROP" | "CITATION_PDF";
   kind_display: string;
   bucket: string;
   object_key: string;
@@ -531,6 +532,8 @@ export interface DossierListItem {
   status: "TO_REVIEW" | "PENDING_SUPERVISION" | "VALIDATED" | "REJECTED";
   status_display: string;
   display_plate: string;
+  /** When the evidence files were deleted, at the end of the retention period. */
+  evidence_purged_at: string | null;
   plate_raw_ocr: string;
   plate_normalized: string;
   plate_corrected: string;
@@ -561,6 +564,26 @@ export interface DossierListItem {
   created_at: string;
 }
 
+export interface DossierPage {
+  count: number;
+  page: number;
+  page_size: number;
+  /** How many dossiers each status tab holds, under the same filters. */
+  status_counts: Record<"ALL" | DossierListItem["status"], number>;
+  results: DossierListItem[];
+}
+
+export interface Citation {
+  number: string;
+  issued_at: string;
+  amount_fcfa: number | null;
+  recipient_name: string;
+  sent_at: string | null;
+  sent_to: string;
+  send_error: string;
+  pdf_url: string | null;
+}
+
 export interface DossierDetail extends DossierListItem {
   video_offset_seconds: number;
   video_fps: number;
@@ -578,6 +601,8 @@ export interface DossierDetail extends DossierListItem {
   decisions: DecisionItem[];
   audit_history: AuditLogItem[];
   reason_choices: { value: string; label: string }[];
+  citation: Citation | null;
+  citation_blocker: string | null;
   updated_at: string;
 }
 

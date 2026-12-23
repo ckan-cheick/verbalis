@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   FileSearch,
   Film,
+  KeyRound,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -26,6 +27,7 @@ import {
   Users,
 } from "lucide-react";
 import {
+  ApiError,
   apiFetch,
   AuthUser,
   clearAuthSession,
@@ -35,6 +37,9 @@ import {
   StatsSummary,
   updateStoredUser,
 } from "@/lib/api";
+import { TextField } from "@/components/admin/fields";
+import { FormDialog, useDialogTarget } from "@/components/admin/form-dialog";
+import { toast } from "@/components/keyframery/toast";
 import { ThemeToggle } from "@/components/theme-provider";
 import {
   Menu,
@@ -148,12 +153,81 @@ function ShellTrigger() {
   return <SidebarTrigger aria-label={open ? "Réduire le menu" : "Ouvrir le menu"} className="-ml-1.5" />;
 }
 
+const EMPTY_PASSWORDS = { current_password: "", password: "", confirmation: "" };
+
+function PasswordDialog({ open, visit, onOpenChange }: { open: boolean; visit: number; onOpenChange: (open: boolean) => void }) {
+  return (
+    <FormDialog
+      open={open}
+      visit={visit}
+      onOpenChange={onOpenChange}
+      title="Changer mon mot de passe"
+      description="Vos sessions ouvertes sur d'autres appareils seront fermées."
+      submitLabel="Changer le mot de passe"
+      fields={["current_password", "password", "confirmation"]}
+      initial={EMPTY_PASSWORDS}
+      onSubmit={async ({ current_password, password, confirmation }) => {
+        if (password !== confirmation) {
+          const message = "Les deux mots de passe sont différents.";
+          throw new ApiError(message, 400, { confirmation: message });
+        }
+        await apiFetch("/auth/change-password/", {
+          method: "POST",
+          body: JSON.stringify({ current_password, password }),
+        });
+        toast.success("Mot de passe changé");
+      }}
+    >
+      {({ values, errors, set }) => (
+        <>
+          <TextField
+            className="sm:col-span-2"
+            name="current_password"
+            label="Mot de passe actuel"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={values.current_password}
+            onChange={(value) => set("current_password", value)}
+            error={errors.current_password}
+          />
+          <TextField
+            className="sm:col-span-2"
+            name="password"
+            label="Nouveau mot de passe"
+            hint="Au moins 8 caractères."
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            required
+            value={values.password}
+            onChange={(value) => set("password", value)}
+            error={errors.password}
+          />
+          <TextField
+            className="sm:col-span-2"
+            name="confirmation"
+            label="Confirmer le nouveau mot de passe"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={values.confirmation}
+            onChange={(value) => set("confirmation", value)}
+            error={errors.confirmation}
+          />
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const isLogin = pathname === "/login";
+  const password = useDialogTarget<null>();
 
   useEffect(() => {
     if (isLogin) {
@@ -274,6 +348,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Menu
               onAction={(value) => {
                 if (value === "logout") void handleLogout();
+                if (value === "password") password.show(null);
               }}
             >
               <MenuTrigger
@@ -300,6 +375,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {user.username}
                     {user.badge_number ? `, matricule ${user.badge_number}` : ""}
                   </MenuGroupLabel>
+                  <MenuItem value="password">
+                    <MenuItemIcon>
+                      <KeyRound />
+                    </MenuItemIcon>
+                    Changer mon mot de passe
+                  </MenuItem>
                   <MenuItem value="logout">
                     <MenuItemIcon>
                       <LogOut />
@@ -326,6 +407,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      <PasswordDialog open={password.target.open} visit={password.target.visit} onOpenChange={password.setOpen} />
     </div>
   );
 }

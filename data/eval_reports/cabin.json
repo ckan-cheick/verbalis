@@ -1,0 +1,31 @@
+{
+  "created_at": "2026-12-23T06:15:47.327317+00:00",
+  "people": 2668,
+  "scenes": 1802,
+  "cameras": 19,
+  "required_precision": 0.95,
+  "tasks": {
+    "NO_SEATBELT": {
+      "photos": 2668,
+      "infractions": 1208,
+      "cameras": 9,
+      "alerts": 68,
+      "right_alerts": 59,
+      "recall": 0.0241,
+      "false_alarm_rate": 0.024,
+      "precision": 0.3009,
+      "confusing_photos": 41,
+      "confused": 0.0,
+      "enabled": false,
+      "reason": "aucun réglage n'est assez sûr sur une caméra jamais vue"
+    },
+    "PHONE_DRIVING": {
+      "enabled": false,
+      "reason": "pas assez de caméras différentes (2, il en faut 3)"
+    }
+  },
+  "datasets": [
+    "ceinture",
+    "occupation"
+  ]
+}

@@ -1,3 +1,6 @@
+import uuid
+
+from django.conf import settings
 from django.contrib.gis.db import models
 
 
@@ -70,6 +73,8 @@ class InfractionType(models.Model):
     category_group = models.CharField(max_length=32, choices=CategoryGroup.choices)
     target_vehicles = models.CharField(max_length=80, default="Tous véhicules")
     legal_reference = models.CharField(max_length=200, blank=True, default="")
+    # Printed on the notices. Empty until the authority sets it: no amount is ever guessed.
+    fine_amount_fcfa = models.PositiveIntegerField(null=True, blank=True)
     required_evidence_kinds = models.JSONField(default=list, blank=True)
     pipeline_status = models.CharField(
         max_length=24, choices=PipelineStatus.choices, default=PipelineStatus.SCHEMA_READY
@@ -206,3 +211,40 @@ class Camera(models.Model):
 
     def __str__(self) -> str:
         return f"{self.code} — {self.name}"
+
+
+class CameraCalibration(models.Model):
+    """A look at the camera asked by an administrator to set the red-light zones."""
+
+    class Mode(models.TextChoices):
+        SUGGEST = "SUGGEST", "Proposer les zones"
+        TEST = "TEST", "Tester les zones"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "En attente"
+        RUNNING = "RUNNING", "En cours"
+        DONE = "DONE", "Terminé"
+        FAILED = "FAILED", "Échec"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    camera = models.ForeignKey(Camera, on_delete=models.CASCADE, related_name="calibrations")
+    mode = models.CharField(max_length=10, choices=Mode.choices)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    source = models.CharField(max_length=500)
+    source_label = models.CharField(max_length=255)
+    roi_config = models.JSONField(default=dict, blank=True)
+    result = models.JSONField(default=dict, blank=True)
+    error = models.CharField(max_length=255, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Réglage de caméra"
+        verbose_name_plural = "Réglages de caméra"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.camera_id} — {self.mode} ({self.status})"

@@ -245,6 +245,7 @@ export default function VehiclesPage() {
           "owner.address",
           "owner.commune",
           "owner.phone_synthetic",
+          "owner.email",
         ]}
         initial={{
           plate_number: editing?.plate_number ?? "",
@@ -258,6 +259,7 @@ export default function VehiclesPage() {
           "owner.address": editing?.owner.address ?? "",
           "owner.commune": editing?.owner.commune ?? "",
           "owner.phone_synthetic": editing?.owner.phone_synthetic ?? "",
+          "owner.email": editing?.owner.email ?? "",
         }}
         onSubmit={async (values) => {
           await send(editing ? "PATCH" : "POST", editing ? `/registry/vehicles/${editing.id}/` : "/registry/vehicles/", {
@@ -273,6 +275,7 @@ export default function VehiclesPage() {
               address: values["owner.address"],
               commune: values["owner.commune"],
               phone_synthetic: values["owner.phone_synthetic"],
+              email: values["owner.email"].trim(),
             },
           });
           toast.success(editing ? "Véhicule modifié" : "Véhicule ajouté", { description: values.plate_number });
@@ -297,6 +300,13 @@ export default function VehiclesPage() {
               {text("owner.phone_synthetic", "Téléphone", 40, { autoComplete: "off" })}
               {text("owner.address", "Adresse", 200, { autoComplete: "off" })}
               {text("owner.commune", "Commune", 80, { autoComplete: "off" })}
+              {text("owner.email", "E-mail", 254, {
+                type: "email",
+                required: false,
+                autoComplete: "off",
+                className: "sm:col-span-2",
+                hint: "Les avis de contravention sont envoyés à cette adresse.",
+              })}
             </>
           );
         }}

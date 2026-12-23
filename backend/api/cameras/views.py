@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 from accounts.permissions import IsMFAVerified, IsWorkerToken, RequirePermission
 from audit.services import diff_changes, get_client_ip, record_audit
 
+from .ai_status import active_infractions
 from .models import AdminDivision, Camera, InfractionType, Region, Site, Zone
 from .serializers import (
     CameraSerializer,
@@ -121,9 +122,7 @@ class RegionGeoListView(APIView):
                     "cameras_count": Camera.objects.count(),
                     "dossiers_count": Dossier.objects.count(),
                     "infraction_types_total": InfractionType.objects.count(),
-                    "infraction_types_active": InfractionType.objects.filter(
-                        pipeline_status=InfractionType.PipelineStatus.ACTIVE_MVP
-                    ).count(),
+                    "infraction_types_active": active_infractions().count(),
                 },
                 "geojson": {
                     "type": "FeatureCollection",
@@ -671,10 +670,15 @@ class InternalLiveCamerasView(APIView):
 class InternalCameraStatusView(APIView):
     permission_classes = [IsWorkerToken]
 
+    @transaction.atomic
     def patch(self, request, camera_id):
-        camera = Camera.objects.filter(id=camera_id).first()
+        camera = Camera.objects.select_for_update().filter(id=camera_id).first()
         if not camera:
             return Response({"detail": "Caméra introuvable."}, status=status.HTTP_404_NOT_FOUND)
+        if not camera.live_monitoring_enabled:
+            # The worker notices a stop a few seconds later: its last reports must not
+            # bring the camera back "online".
+            return Response({"ok": True, "stream_status": camera.stream_status, "live_fps": camera.live_fps})
 
         update_fields = []
         status_val = request.data.get("stream_status")

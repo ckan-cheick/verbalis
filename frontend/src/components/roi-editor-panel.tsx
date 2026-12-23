@@ -1,28 +1,49 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { RotateCcw, Save, Upload } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowLeftRight, Play, Save, ScanSearch, Upload } from "lucide-react";
 import { SelectField } from "@/components/admin/fields";
 import { Notice } from "@/components/display";
 import { Button } from "@/components/keyframery/button";
+import { Checkbox } from "@/components/keyframery/checkbox";
 import { toast } from "@/components/keyframery/toast";
+import { RoiCanvas } from "@/components/roi-canvas";
 import { send } from "@/lib/admin";
 import { CameraInfo, getStoredUser, hasPermission } from "@/lib/api";
+import {
+  Box,
+  CalibrationResult,
+  calibrationKey,
+  CalibrationState,
+  isBusy,
+  LightState,
+  readZones,
+  useCalibration,
+  writeZones,
+  Zones,
+} from "@/lib/calibration";
+import { cn } from "@/lib/utils";
 
-type Tool = "traffic_light" | "stop_line";
-type Direction = "ANY" | "TOP_TO_BOTTOM" | "BOTTOM_TO_TOP";
-
-interface RoiConfig {
-  traffic_light_box?: [number, number, number, number];
-  stop_line?: [[number, number], [number, number]];
-  crossing_direction?: Direction;
-}
-
-const DIRECTION_OPTIONS = [
-  { value: "ANY", label: "Tous sens" },
-  { value: "TOP_TO_BOTTOM", label: "Haut vers bas" },
-  { value: "BOTTOM_TO_TOP", label: "Bas vers haut" },
+const RED_LIGHT = "RED_LIGHT";
+const DEFAULT_BOX: Box = [0.46, 0.08, 0.52, 0.28];
+const DEFAULT_LINE: Zones["line"] = [
+  [0.2, 0.65],
+  [0.8, 0.65],
 ];
+
+const COLOURS: Record<string, { label: string; className: string }> = {
+  R: { label: "rouge", className: "bg-red-500" },
+  A: { label: "orange", className: "bg-amber-400" },
+  G: { label: "vert", className: "bg-green-500" },
+  U: { label: "illisible", className: "bg-muted-foreground/30" },
+};
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+function seenColours(states: Record<LightState, number>): string[] {
+  return [states.RED && "rouge", states.AMBER && "orange", states.GREEN && "vert"].filter(Boolean) as string[];
+}
 
 export function RoiEditorPanel({
   cameras,
@@ -35,103 +56,119 @@ export function RoiEditorPanel({
   onSelectCamera: (cameraId: string) => void;
   onRefresh: () => void;
 }) {
-  const user = getStoredUser();
-  const isAdmin = hasPermission(user, "cameras:manage");
-
-  const activeCamera = useMemo(
-    () => cameras.find((c) => String(c.id) === selectedCameraId) ?? cameras[0] ?? null,
-    [cameras, selectedCameraId]
+  const camera = cameras.find((c) => String(c.id) === selectedCameraId) ?? cameras[0];
+  if (!camera) return <Notice>Aucune caméra disponible pour le réglage.</Notice>;
+  return (
+    // A new camera starts from its own settings.
+    <RoiEditor
+      key={camera.id}
+      camera={camera}
+      cameras={cameras}
+      onSelectCamera={onSelectCamera}
+      onRefresh={onRefresh}
+    />
   );
+}
 
-  const [tool, setTool] = useState<Tool>("traffic_light");
-  const [lightBox, setLightBox] = useState<[number, number, number, number] | null>(null);
-  const [stopLine, setStopLine] = useState<[[number, number], [number, number]] | null>(null);
-  const [direction, setDirection] = useState<Direction>("ANY");
-  const [dragStart, setDragStart] = useState<[number, number] | null>(null);
-  const [lineFirst, setLineFirst] = useState<[number, number] | null>(null);
-  const [cursorPt, setCursorPt] = useState<[number, number] | null>(null);
-  const [customImage, setCustomImage] = useState<string | null>(null);
+function RoiEditor({
+  camera,
+  cameras,
+  onSelectCamera,
+  onRefresh,
+}: {
+  camera: CameraInfo;
+  cameras: CameraInfo[];
+  onSelectCamera: (cameraId: string) => void;
+  onRefresh: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const canEdit = hasPermission(getStoredUser(), "cameras:manage");
+  const state = useCalibration(camera.id, canEdit);
+  const calibration = state.data?.calibration ?? null;
+  const sources = state.data?.sources ?? [];
+  const busy = isBusy(state.data);
+
+  const [zones, setZones] = useState<Zones>(() => readZones(camera.roi_config));
+  const [enabled, setEnabled] = useState(
+    () => camera.infraction_types.some((type) => type.code === RED_LIGHT) || !readZones(camera.roi_config).line
+  );
+  const [source, setSource] = useState("");
+  const [ownImage, setOwnImage] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [suggestion, setSuggestion] = useState<CalibrationResult | null>(null);
+  const [test, setTest] = useState<{ zones: string; result: CalibrationResult } | null>(null);
+  const [failure, setFailure] = useState("");
+  // The request made from this screen; an older one must not change the zones.
+  const pending = useRef<{ id: string; zones: string } | null>(null);
+  const waitingSince = useRef(0);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
-    const cfg = (activeCamera?.roi_config ?? {}) as RoiConfig;
-    setLightBox(Array.isArray(cfg.traffic_light_box) && cfg.traffic_light_box.length === 4 ? cfg.traffic_light_box : null);
-    setStopLine(Array.isArray(cfg.stop_line) && cfg.stop_line.length === 2 ? cfg.stop_line : null);
-    setDirection(cfg.crossing_direction || "ANY");
-    setDragStart(null);
-    setLineFirst(null);
-    setCustomImage(null);
-  }, [activeCamera?.id]);
-
-  function getNormPoint(e: React.MouseEvent<SVGSVGElement>): [number, number] {
-    const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return [0, 0];
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    return [Number(x.toFixed(4)), Number(y.toFixed(4))];
-  }
-
-  function handleMouseDown(e: React.MouseEvent<SVGSVGElement>) {
-    if (!isAdmin) return;
-    const pt = getNormPoint(e);
-    if (tool === "traffic_light") {
-      setDragStart(pt);
-      setCursorPt(pt);
-    } else {
-      if (!lineFirst) {
-        setLineFirst(pt);
-        setCursorPt(pt);
+    if (!calibration || calibration.id !== pending.current?.id) return;
+    if (calibration.status === "DONE") {
+      const { result } = calibration;
+      if (calibration.mode === "SUGGEST") {
+        setSuggestion(result);
+        setZones((current) => ({
+          box: result.lights?.[0]?.box ?? current.box,
+          line: result.line?.stop_line ?? current.line,
+          direction: result.line?.crossing_direction ?? current.direction,
+        }));
       } else {
-        setStopLine([lineFirst, pt]);
-        setLineFirst(null);
+        setTest({ zones: pending.current.zones, result });
       }
+      pending.current = null;
+    } else if (calibration.status === "FAILED") {
+      setFailure(calibration.error);
+      pending.current = null;
+    }
+  }, [calibration]);
+
+  useEffect(() => {
+    if (calibration?.status !== "PENDING") {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), Math.max(0, 15_000 - (Date.now() - waitingSince.current)));
+    return () => clearTimeout(timer);
+  }, [calibration?.id, calibration?.status]);
+
+  async function ask(mode: "SUGGEST" | "TEST") {
+    setAsking(true);
+    setFailure("");
+    if (mode === "SUGGEST") setSuggestion(null);
+    setTest(null);
+    try {
+      const next = await send<CalibrationState>("POST", `/cameras/${camera.id}/calibration/`, {
+        mode,
+        source: source || undefined,
+        roi_config: writeZones(zones),
+      });
+      pending.current = { id: next.calibration!.id, zones: JSON.stringify(zones) };
+      waitingSince.current = Date.now();
+      setOwnImage(null);
+      queryClient.setQueryData(calibrationKey(camera.id), next);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : "La demande n'a pas pu être envoyée.");
+    } finally {
+      setAsking(false);
     }
   }
 
-  function handleMouseMove(e: React.MouseEvent<SVGSVGElement>) {
-    if (!dragStart && !lineFirst) return;
-    setCursorPt(getNormPoint(e));
-  }
-
-  function handleMouseUp(e: React.MouseEvent<SVGSVGElement>) {
-    if (tool === "traffic_light" && dragStart) {
-      const end = getNormPoint(e);
-      const x1 = Math.min(dragStart[0], end[0]);
-      const y1 = Math.min(dragStart[1], end[1]);
-      const x2 = Math.max(dragStart[0], end[0]);
-      const y2 = Math.max(dragStart[1], end[1]);
-      if (x2 - x1 >= 0.01 && y2 - y1 >= 0.01) {
-        setLightBox([x1, y1, x2, y2]);
-      }
-      setDragStart(null);
-    }
-  }
-
-  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setCustomImage(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  }
-
-  async function saveRoi() {
-    if (!activeCamera) return;
+  async function save() {
     setSaving(true);
     try {
-      const nextConfig: RoiConfig = {
-        crossing_direction: direction,
-      };
-      if (lightBox) nextConfig.traffic_light_box = lightBox;
-      if (stopLine) nextConfig.stop_line = stopLine;
-      await send("PATCH", `/cameras/${activeCamera.id}/`, { roi_config: nextConfig });
-      toast.success("Calibrage ROI enregistré", { description: `${activeCamera.code} mis à jour.` });
+      const codes = camera.infraction_types.map((type) => type.code).filter((code) => code !== RED_LIGHT);
+      await send("PATCH", `/cameras/${camera.id}/`, {
+        roi_config: writeZones(zones),
+        infraction_type_codes: enabled ? [...codes, RED_LIGHT] : codes,
+      });
+      toast.success("Réglage enregistré", {
+        description: enabled
+          ? `${camera.code} signale maintenant les feux rouges franchis.`
+          : `${camera.code} ne signale pas les feux rouges.`,
+      });
       onRefresh();
     } catch (err) {
       toast.error("Enregistrement impossible", {
@@ -142,225 +179,288 @@ export function RoiEditorPanel({
     }
   }
 
-  function resetAll() {
-    setLightBox(null);
-    setStopLine(null);
-    setDirection("ANY");
-    setDragStart(null);
-    setLineFirst(null);
+  function importImage(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setOwnImage(reader.result);
+    };
+    reader.readAsDataURL(file);
   }
 
-  if (!activeCamera) {
-    return <Notice>Aucune caméra disponible pour le calibrage.</Notice>;
-  }
-
-  const refImageUrl = customImage || activeCamera.live_frame_url || null;
-  const draftBox =
-    tool === "traffic_light" && dragStart && cursorPt
-      ? ([
-          Math.min(dragStart[0], cursorPt[0]),
-          Math.min(dragStart[1], cursorPt[1]),
-          Math.max(dragStart[0], cursorPt[0]),
-          Math.max(dragStart[1], cursorPt[1]),
-        ] as [number, number, number, number])
-      : lightBox;
-
-  const cameraOptions = cameras.map((c) => ({
-    value: String(c.id),
-    label: `${c.code} — ${c.name}`,
-  }));
+  const image = ownImage ?? state.data?.image_url ?? camera.live_frame_url;
+  const saved = readZones(camera.roi_config);
+  const changed =
+    JSON.stringify(saved) !== JSON.stringify(zones) ||
+    enabled !== camera.infraction_types.some((type) => type.code === RED_LIGHT);
+  const tested = test && test.zones === JSON.stringify(zones) ? test.result : null;
+  const otherLights = (suggestion?.lights ?? [])
+    .map((light) => light.box)
+    .filter((box) => JSON.stringify(box) !== JSON.stringify(zones.box));
+  const working = busy || asking;
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      {/* Left: Interactive Canvas */}
-      <div className="overflow-hidden rounded-lg border bg-slate-950">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2.5 text-xs text-slate-200">
-          <span className="font-medium">
-            Calibrage visuel — {activeCamera.code}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              size="sm"
-              variant={tool === "traffic_light" ? "primary" : "default"}
-              onClick={() => {
-                setTool("traffic_light");
-                setLineFirst(null);
-              }}
-              disabled={!isAdmin}
-            >
-              Tracer le feu tricolore
-            </Button>
-            <Button
-              size="sm"
-              variant={tool === "stop_line" ? "primary" : "default"}
-              onClick={() => {
-                setTool("stop_line");
-                setDragStart(null);
-              }}
-              disabled={!isAdmin}
-            >
-              Tracer la ligne d&apos;effet
-            </Button>
-          </div>
-        </div>
-
-        <div className="relative aspect-video w-full select-none bg-slate-950">
-          {refImageUrl ? (
-            <img
-              src={refImageUrl}
-              alt={`Image de référence ${activeCamera.code}`}
-              className="pointer-events-none h-full w-full object-fill"
+      <div className="min-w-0">
+        <div className="overflow-hidden rounded-lg border bg-muted/40">
+          {image ? (
+            <RoiCanvas
+              image={image}
+              alt={`Vue de la caméra ${camera.code}`}
+              zones={zones}
+              onChange={setZones}
+              otherLights={otherLights}
+              disabled={!canEdit || working}
             />
           ) : (
-            <div className="pointer-events-none flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-slate-800 to-slate-900 text-xs text-slate-400">
-              {/* Road guide schematic when no snapshot is loaded yet */}
-              <svg viewBox="0 0 100 100" className="h-full w-full opacity-35" preserveAspectRatio="none">
-                <polygon points="35,20 65,20 95,100 5,100" fill="#334155" />
-                <line x1="50" y1="20" x2="50" y2="100" stroke="#e2e8f0" strokeWidth="0.6" strokeDasharray="3 3" />
-                <line x1="18" y1="68" x2="82" y2="68" stroke="#f8fafc" strokeWidth="1.2" />
-                <rect x="74" y="14" width="5" height="14" rx="1" fill="#1e293b" stroke="#94a3b8" strokeWidth="0.5" />
-                <circle cx="76.5" cy="17.5" r="1.4" fill="#ef4444" />
-                <circle cx="76.5" cy="21" r="1.4" fill="#f59e0b" />
-                <circle cx="76.5" cy="24.5" r="1.4" fill="#22c55e" />
-              </svg>
-              <p className="absolute bottom-3 rounded bg-slate-900/90 px-3 py-1 text-[11px] text-slate-300">
-                Gabarit carrefour — importez une capture de la caméra pour un calibrage précis.
+            <div className="flex aspect-video flex-col items-center justify-center gap-1 px-6 text-center text-[13px]">
+              <p className="font-medium">Pas encore d&apos;image de cette caméra</p>
+              <p className="max-w-sm text-muted-foreground">
+                {canEdit && sources.length === 0 && state.data
+                  ? "Ajoutez l'adresse de son flux, analysez une de ses vidéos, ou importez une photo prise par la caméra."
+                  : "Lancez la recherche automatique : elle prend une image et place les zones."}
               </p>
             </div>
           )}
-
-          {/* Normalized SVG Overlay */}
-          <svg
-            ref={svgRef}
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            className="absolute inset-0 h-full w-full"
-            style={{ cursor: isAdmin ? "crosshair" : "default" }}
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-          >
-            {/* Traffic light box */}
-            {draftBox ? (
-              <g>
-                <rect
-                  x={draftBox[0] * 100}
-                  y={draftBox[1] * 100}
-                  width={(draftBox[2] - draftBox[0]) * 100}
-                  height={(draftBox[3] - draftBox[1]) * 100}
-                  fill="rgba(239, 68, 68, 0.22)"
-                  stroke="#ef4444"
-                  strokeWidth="0.7"
-                />
-                <text
-                  x={draftBox[0] * 100}
-                  y={Math.max(4, draftBox[1] * 100 - 1.5)}
-                  fill="#fca5a5"
-                  fontSize="3.2"
-                  fontWeight="700"
-                >
-                  FEU TRICOLORE
-                </text>
-              </g>
-            ) : null}
-
-            {/* Saved stop line */}
-            {stopLine && !lineFirst ? (
-              <g>
-                <line
-                  x1={stopLine[0][0] * 100}
-                  y1={stopLine[0][1] * 100}
-                  x2={stopLine[1][0] * 100}
-                  y2={stopLine[1][1] * 100}
-                  stroke="#22c55e"
-                  strokeWidth="1.2"
-                />
-                <circle cx={stopLine[0][0] * 100} cy={stopLine[0][1] * 100} r="1.4" fill="#22c55e" />
-                <circle cx={stopLine[1][0] * 100} cy={stopLine[1][1] * 100} r="1.4" fill="#22c55e" />
-                <text
-                  x={((stopLine[0][0] + stopLine[1][0]) / 2) * 100}
-                  y={Math.max(5, ((stopLine[0][1] + stopLine[1][1]) / 2) * 100 - 2.2)}
-                  fill="#86efac"
-                  fontSize="3.2"
-                  fontWeight="700"
-                  textAnchor="middle"
-                >
-                  LIGNE D&apos;EFFET
-                </text>
-              </g>
-            ) : null}
-
-            {/* Draft stop line while clicking second point */}
-            {lineFirst && cursorPt ? (
-              <line
-                x1={lineFirst[0] * 100}
-                y1={lineFirst[1] * 100}
-                x2={cursorPt[0] * 100}
-                y2={cursorPt[1] * 100}
-                stroke="#fde047"
-                strokeWidth="1"
-                strokeDasharray="2 1"
-              />
-            ) : null}
-          </svg>
         </div>
+        {image && canEdit ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Glissez le cadre rouge sur le feu et la ligne jaune sur la ligne d&apos;arrêt. La flèche montre où vont les véhicules.
+          </p>
+        ) : null}
       </div>
 
-      {/* Right: Controls */}
-      <div className="space-y-4 rounded-lg border p-4">
+      <div className="grid gap-5 text-[13px]">
         <SelectField
           name="roi_camera"
-          label="Caméra à calibrer"
-          value={String(activeCamera.id)}
+          label="Caméra"
+          value={String(camera.id)}
           onChange={onSelectCamera}
-          options={cameraOptions}
+          options={cameras.map((c) => ({ value: String(c.id), label: `${c.code} — ${c.name}` }))}
         />
 
-        <SelectField
-          name="crossing_direction"
-          label="Sens de franchissement"
-          value={direction}
-          onChange={(v) => setDirection(v as Direction)}
-          options={DIRECTION_OPTIONS}
-          disabled={!isAdmin}
-        />
-
-        <div className="space-y-1.5 text-xs text-muted-foreground">
-          <p>
-            <strong className="text-foreground">Feu tricolore :</strong>{" "}
-            {lightBox ? `calibré [${lightBox.map((n) => n.toFixed(2)).join(", ")}]` : "détection auto YOLOX (ou glissez un rectangle)."}
-          </p>
-          <p>
-            <strong className="text-foreground">Ligne d&apos;effet :</strong>{" "}
-            {stopLine ? `calibrée (${stopLine[0].map((n) => n.toFixed(2)).join(",")} → ${stopLine[1].map((n) => n.toFixed(2)).join(",")})` : "non tracée (2 clics requis)."}
-          </p>
-        </div>
-
-        <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs font-medium hover:bg-muted/60">
-          <Upload className="size-3.5" />
-          Importer une image de référence
-          <input type="file" accept="image/*" className="hidden" onChange={handleFileUpload} />
-        </label>
-
-        {isAdmin ? (
-          <div className="flex gap-2">
-            <Button variant="primary" className="flex-1" disabled={saving} onClick={() => void saveRoi()}>
-              <Save />
-              {saving ? "Enregistrement…" : "Enregistrer"}
-            </Button>
-            <Button variant="default" disabled={saving} onClick={resetAll}>
-              <RotateCcw />
-              Effacer
-            </Button>
-          </div>
+        {!canEdit ? (
+          <Notice>Seul un administrateur peut modifier ce réglage.</Notice>
         ) : (
-          <Notice>Seul un administrateur peut modifier les zones ROI.</Notice>
-        )}
+          <>
+            <Step number={1} title="Trouver les zones">
+              {sources.length > 1 ? (
+                <SelectField
+                  name="roi_source"
+                  label="Regarder"
+                  value={source || sources[0].value}
+                  onChange={setSource}
+                  options={sources}
+                  disabled={working}
+                />
+              ) : null}
+              <Button
+                variant="primary"
+                className="w-full"
+                disabled={working || sources.length === 0}
+                onClick={() => void ask("SUGGEST")}
+              >
+                <ScanSearch />
+                {busy && calibration?.mode === "SUGGEST" ? "Recherche en cours…" : "Trouver automatiquement"}
+              </Button>
+              {suggestion ? <SuggestionSummary result={suggestion} /> : null}
+              <label className="flex w-fit cursor-pointer items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 focus-within:underline hover:underline">
+                <Upload className="size-3.5" aria-hidden />
+                Importer une photo et placer à la main
+                <input type="file" accept="image/*" className="sr-only" onChange={importImage} />
+              </label>
+            </Step>
 
-        <Notice>
-          Astuce : sans ligne d&apos;effet tracée, aucun signalement <code className="text-[11px]">RED_LIGHT</code> ne sera déclenché par erreur.
-        </Notice>
+            {image ? (
+              <Step number={2} title="Vérifier et ajuster">
+                <div className="flex flex-wrap gap-2">
+                  {zones.box ? null : (
+                    <Button size="sm" disabled={working} onClick={() => setZones({ ...zones, box: DEFAULT_BOX })}>
+                      Placer le feu
+                    </Button>
+                  )}
+                  {zones.line ? (
+                    <Button
+                      size="sm"
+                      disabled={working || zones.direction === "ANY"}
+                      onClick={() =>
+                        setZones({ ...zones, direction: zones.direction === "FORWARD" ? "BACKWARD" : "FORWARD" })
+                      }
+                    >
+                      <ArrowLeftRight />
+                      Inverser le sens
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={working}
+                      onClick={() => setZones({ ...zones, line: DEFAULT_LINE, direction: "BACKWARD" })}
+                    >
+                      Placer la ligne d&apos;arrêt
+                    </Button>
+                  )}
+                </div>
+                {zones.line ? (
+                  <label className="flex items-center gap-2">
+                    <Checkbox
+                      checked={zones.direction === "ANY"}
+                      disabled={working}
+                      onCheckedChange={(checked) =>
+                        setZones({ ...zones, direction: checked === true ? "ANY" : "BACKWARD" })
+                      }
+                    />
+                    Compter les deux sens
+                  </label>
+                ) : null}
+                {zones.line && !zones.box ? (
+                  <p className="text-xs text-muted-foreground">
+                    Sans cadre, l&apos;IA cherche le feu à chaque image. Le placer est plus sûr.
+                  </p>
+                ) : null}
+              </Step>
+            ) : null}
+
+            {zones.line ? (
+              <Step number={3} title="Tester">
+                <Button className="w-full" disabled={working || sources.length === 0} onClick={() => void ask("TEST")}>
+                  <Play />
+                  {busy && calibration?.mode === "TEST" ? "Test en cours…" : "Tester ce réglage"}
+                </Button>
+                {tested ? (
+                  <TestSummary result={tested} />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    30 secondes de circulation sont analysées. Aucun dossier n&apos;est créé.
+                  </p>
+                )}
+              </Step>
+            ) : null}
+
+            <div aria-live="polite" className="grid gap-2 empty:hidden">
+              {slow ? (
+                <Notice tone="warning">
+                  L&apos;analyse n&apos;a pas encore commencé : une vidéo est en cours d&apos;analyse, ou le service d&apos;analyse est arrêté.
+                </Notice>
+              ) : null}
+              {failure ? <Notice tone="danger">{failure}</Notice> : null}
+              {state.error && !state.data ? <Notice tone="danger">Le réglage n&apos;a pas pu être chargé.</Notice> : null}
+            </div>
+
+            <div className="grid gap-3 border-t pt-4">
+              <label className="flex items-start gap-2">
+                <Checkbox
+                  checked={enabled}
+                  onCheckedChange={(checked) => setEnabled(checked === true)}
+                  className="mt-0.5"
+                />
+                Signaler les feux rouges franchis sur cette caméra
+              </label>
+              {enabled && !zones.line ? (
+                <p className="text-xs text-muted-foreground">Sans ligne d&apos;arrêt, rien ne sera signalé.</p>
+              ) : null}
+              <div className="flex gap-2">
+                <Button
+                  variant="primary"
+                  className="flex-1"
+                  disabled={saving || working || !changed}
+                  onClick={() => void save()}
+                >
+                  <Save />
+                  {saving ? "Enregistrement…" : changed ? "Enregistrer" : "Enregistré"}
+                </Button>
+                <Button
+                  disabled={saving || working || (!zones.box && !zones.line)}
+                  onClick={() => setZones({ box: null, line: null, direction: "ANY" })}
+                >
+                  Effacer
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
+    </div>
+  );
+}
+
+function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-2.5">
+      <h3 className="font-semibold">
+        {number}. {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+const MOVING = "La caméra bouge : les zones ne resteront pas en place. Fixez-la, puis recommencez.";
+
+function SuggestionSummary({ result }: { result: CalibrationResult }) {
+  if (result.camera_moves) return <Notice tone="danger">{MOVING}</Notice>;
+  const lights = result.lights ?? [];
+  const colours = lights[0] ? seenColours(lights[0].states) : [];
+  return (
+    <ul className="grid gap-1.5 rounded-lg bg-muted/60 px-3 py-2.5 leading-5">
+      <li>
+        <strong className="font-medium">Feu : </strong>
+        {lights.length === 0
+          ? "introuvable. Placez-le à la main."
+          : `trouvé${colours.length ? `, vu au ${colours.join(", au ")}` : ""}.${
+              lights.length > 1 ? " D'autres feux sont en pointillés : cliquez pour en choisir un." : ""
+            }`}
+      </li>
+      <li>
+        <strong className="font-medium">Ligne : </strong>
+        {!result.line
+          ? "pas assez de véhicules pour la deviner. Placez-la à la main."
+          : result.line.basis === "stopped"
+            ? "placée devant les véhicules arrêtés au rouge."
+            : "approximative, glissez-la sur la vraie ligne d'arrêt."}
+      </li>
+    </ul>
+  );
+}
+
+function TestSummary({ result }: { result: CalibrationResult }) {
+  const states = result.states ?? { RED: 0, AMBER: 0, GREEN: 0, UNKNOWN: 0 };
+  const total = states.RED + states.AMBER + states.GREEN + states.UNKNOWN || 1;
+  const colours = seenColours(states);
+  const crossed = result.crossed ?? 0;
+  const onRed = result.crossed_on_red ?? 0;
+
+  let tone: "ok" | "warning" | "danger" = "ok";
+  let message = `Le réglage fonctionne : ${plural(crossed, "véhicule a franchi", "véhicules ont franchi")} la ligne, dont ${onRed} au rouge.`;
+  if (result.camera_moves) {
+    tone = "danger";
+    message = MOVING;
+  } else if (states.UNKNOWN / total > 0.5) {
+    tone = "danger";
+    message = "Le feu n'est pas lisible. Resserrez le cadre rouge autour des trois lampes.";
+  } else if (crossed === 0) {
+    tone = "warning";
+    message = result.vehicles
+      ? `Aucun des ${result.vehicles} véhicules vus n'a franchi la ligne. Vérifiez sa place et le sens de la flèche.`
+      : "Aucun véhicule n'est passé pendant le test. Recommencez quand il y a de la circulation.";
+  } else if (colours.length === 1) {
+    tone = "warning";
+    message = `La ligne fonctionne, mais seul le ${colours[0]} a été vu. Refaites le test pour voir le feu changer.`;
+  }
+
+  return (
+    <div className="grid gap-2">
+      <div
+        role="img"
+        aria-label={`Couleur du feu pendant le test : ${colours.join(", ") || "illisible"}`}
+        className="flex h-2.5 overflow-hidden rounded-full"
+      >
+        {[...(result.timeline ?? "")].map((letter, index) => (
+          <span key={index} className={cn("flex-1", COLOURS[letter]?.className)} />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">Couleur lue sur le feu pendant {result.seconds} s</p>
+      <Notice tone={tone}>{message}</Notice>
     </div>
   );
 }

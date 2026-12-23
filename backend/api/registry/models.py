@@ -16,6 +16,7 @@ class SyntheticOwner(models.Model):
     address = models.CharField(max_length=255)
     commune = models.CharField(max_length=120)
     phone_synthetic = models.CharField(max_length=40)
+    email = models.EmailField(blank=True, default="")
     is_synthetic = models.BooleanField(default=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

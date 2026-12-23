@@ -63,7 +63,7 @@ function VideosScreen() {
   const cameras = useCameras();
   const active = (cameras.data ?? []).filter((item) => item.is_active);
   const camera = chosenCamera || active[0]?.code || "";
-  const samples = useQuery<{ results: PreloadedVideo[] }, Error>({
+  const samples = useQuery<{ results: PreloadedVideo[]; max_upload_mb: number }, Error>({
     queryKey: ["videos-preloaded"],
     queryFn: () => apiFetch("/videos/preloaded/"),
   });
@@ -72,6 +72,9 @@ function VideosScreen() {
     queryFn: () => apiFetch("/videos/jobs/"),
     refetchInterval: (query) => (query.state.data?.some(running) ? 4_000 : false),
   });
+
+  const maxMb = samples.data?.max_upload_mb;
+  const tooBig = maxMb !== undefined && files.length > 0 && files[0].size > maxMb * 1024 * 1024;
 
   const inRange = (value: string) => Number(value) >= 0.5 && Number(value) <= 10;
   const rangeError = (value: string) => (inRange(value) ? undefined : "Entre 0,5 et 10 secondes.");
@@ -269,7 +272,7 @@ function VideosScreen() {
                     <FileInputDropzone>
                       <FileInputDropzoneIcon />
                       <p className="font-medium">Déposez une vidéo ici</p>
-                      <p className="mb-3 text-muted-foreground">MP4, WebM ou MOV</p>
+                      <p className="mb-3 text-muted-foreground">MP4, WebM ou MOV{maxMb ? `, ${maxMb} Mo maximum` : ""}</p>
                       <FileInputTrigger>Choisir un fichier</FileInputTrigger>
                     </FileInputDropzone>
                     <FileInputList aria-label="Fichier choisi">
@@ -286,8 +289,9 @@ function VideosScreen() {
                     </FileInputList>
                   </FileInput>
                   {fileError ? <Notice tone="danger" className="mt-3">{fileError}</Notice> : null}
+                  {tooBig ? <Notice tone="danger" className="mt-3">Cette vidéo dépasse {maxMb} Mo.</Notice> : null}
                   {files.length > 0 ? (
-                    <Button variant="primary" className="mt-4" disabled={!ready} onClick={analyseFile}>
+                    <Button variant="primary" className="mt-4" disabled={!ready || tooBig} onClick={analyseFile}>
                       Lancer l&apos;analyse
                     </Button>
                   ) : null}

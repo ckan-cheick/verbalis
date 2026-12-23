@@ -45,12 +45,14 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 3. Ouvrez un dossier :
    - Utilisez le lecteur vidéo (**Espace** lecture/pause, **← / →** image par image, vitesse `0.25× / 0.5× / 1×`).
    - Ouvrez l'onglet **Zoom plaque** (`1×` à `4×`, contraste, luminosité).
+   - Cliquez sur **Valider** : si la plaque correspond exactement à un véhicule du registre, l'**avis de contravention** (PDF de deux pages, avec les photos) est créé, verrouillé avec les preuves et envoyé par e-mail au propriétaire. S'il manque l'adresse e-mail ou le serveur d'envoi, l'avis reste « À envoyer ». Un dossier soumis à supervision ne donne un avis qu'après la seconde validation.
    - Cliquez sur **Vérifier l'intégrité** pour recalculer en direct les empreintes **SHA-256** et contrôler le verrou **Object Lock WORM** dans MinIO.
    - Validez, rejetez (motif obligatoire) ou escaladez vers la **Supervision (4 yeux)**.
 4. Connectez-vous ensuite avec `superviseur1` pour tester la **seconde validation** (si le même compte tente la 2e validation, l'API renvoie **HTTP 403**).
 5. Ouvrez **Vidéos & Analyse IA** pour soumettre une vidéo `.mp4` ou relancer l'une des 5 vidéos de test et visionner la vidéo annotée.
 6. Ouvrez **Journal d'audit** et cliquez sur **Vérifier la chaîne SHA-256** pour valider l'immuabilité cryptographique.
-7. Ouvrez **Évaluation & Limites** pour consulter les métriques mesurées par condition, les cas d'erreur et les limites.
+7. En `admin1`, ouvrez **Territoire → Réglage feu rouge** : **Trouver automatiquement** place le feu et la ligne d'arrêt, **Tester ce réglage** compte les passages sans créer de dossier, puis **Enregistrer**.
+8. Ouvrez **Évaluation & Limites** pour consulter les métriques mesurées par condition, les cas d'erreur et les limites.
 
 ---
 
@@ -60,13 +62,19 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 # Exécuter la suite de tests backend (Argon2, 2FA, 4 yeux, trigger PostgreSQL, MinIO WORM, Range 206)
 docker compose exec api pytest -v
 
+# Tests du worker (direct, reprise d'une analyse interrompue)
+docker compose exec worker python -m unittest discover -s tests -t .
+
+# Entraîner et contrôler la détection ceinture / téléphone (voir MODEL_CARDS.md, § 3)
+docker compose exec worker python -m eval.train_cabin /data/datasets/ceinture /data/datasets/occupation
+
 # Relancer le banc d'évaluation réel sur les vidéos de test
 docker compose exec worker python -m eval.benchmark
 
 # Tester une vidéo en ligne de commande dans le worker
 docker compose exec worker python main.py --video /data/videos/01_bamako_sans_casque_nominal.mp4
 
-# Vérifier la politique de conservation (vie privée)
+# Voir ce que la politique de conservation supprimerait (sans --dry-run : suppression définitive)
 docker compose exec api python manage.py purge_expired_evidence --dry-run
 
 # Consulter les logs structurés JSON du worker
@@ -92,6 +100,8 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-fil
 
 L'API refuse de démarrer si un secret est resté à sa valeur de démonstration. Aucun compte ni donnée fictive n'est créé, et les volumes (`siraba-prod_*`) sont distincts de ceux de la démo.
 
+Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.env.prod` et **supprime définitivement** les preuves expirées, y compris celles des dossiers que personne n'a examinés à temps. La fiche du dossier, ses décisions et le journal d'audit restent. La démo ne lance pas ce service.
+
 ---
 
 ## 6. Architecture & licences
@@ -101,3 +111,12 @@ L'API refuse de démarrer si un secret est resté à sa valeur de démonstration
 - **Preuves** : MinIO (S3) avec `Object Lock (GOVERNANCE)` et URLs signées courtes supportant `HTTP 206 Range`.
 - **Interface (`frontend/`)** : Next.js 15, TypeScript, Tailwind CSS, composants type shadcn/ui, TanStack Query v5.
 - **Données (`data/`)** : modèles ONNX, vidéos de test (`ground_truth.json`, `cvat_annotations.xml`), registre synthétique `plates_fictives.json`.
+
+## Avis de contravention
+
+- **Montant** : Administration → Infractions. Aucun montant n'est fourni : sans valeur officielle, l'avis indique « À fixer ».
+- **Adresse du propriétaire** : Administration → Véhicules, champ E-mail.
+- **Envoi** : renseigner `EMAIL_HOST` et les variables voisines dans `.env` (voir `.env.example`), puis `docker compose up -d api`.
+- **Émetteur et contact** : `CITATION_ISSUER` et `CITATION_CONTACT`.
+- L'avis porte la mention « DÉMONSTRATION : données fictives, sans valeur légale » tant que le véhicule vient du registre fictif. Un usage réel exige l'accord des autorités compétentes, le vrai registre et un modèle d'avis validé par elles.
+- Le PDF est supprimé avec les preuves du dossier à la fin de `RETENTION_DAYS_VALIDATED`.

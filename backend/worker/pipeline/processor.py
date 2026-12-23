@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from .cabin import CabinInfractionClassifier
+from .cabin import CabinInfractionClassifier, CabinResult
 from .detector import Detection, YoloxDetector
 from .helmet import HelmetClassifier, HelmetResult
 from .plate import PlateReader, PlateResult
@@ -137,6 +137,129 @@ def _draw_annotations(
     return canvas
 
 
+ALERT_BGR = (48, 59, 255)
+
+
+def _clamp_bbox(bbox: Tuple[float, float, float, float], shape: Tuple[int, ...]) -> Tuple[int, int, int, int]:
+    x1, y1, x2, y2 = [int(v) for v in bbox]
+    x1, y1 = max(0, x1), max(0, y1)
+    return x1, y1, min(shape[1], max(x1 + 1, x2)), min(shape[0], max(y1 + 1, y2))
+
+
+def _label_vehicle(canvas: np.ndarray, bbox: Tuple[int, int, int, int], text: str) -> None:
+    x1, y1, x2, y2 = bbox
+    cv2.rectangle(canvas, (x1, y1), (x2, y2), ALERT_BGR, 3)
+    cv2.putText(
+        canvas, text, (x1, max(20, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, ALERT_BGR, 2, cv2.LINE_AA
+    )
+
+
+def draw_red_light_snapshot(
+    frame: np.ndarray,
+    bbox: Tuple[int, int, int, int],
+    track_id: int,
+    red_confidence: float,
+    analyzer: Optional[RedLightAnalyzer],
+) -> np.ndarray:
+    canvas = frame.copy()
+    if analyzer is not None:
+        analyzer.draw_overlay(canvas)
+    _label_vehicle(canvas, bbox, f"#{track_id} FEU ROUGE {red_confidence:.2f}")
+    return canvas
+
+
+def draw_cabin_snapshot(
+    frame: np.ndarray,
+    bbox: Tuple[int, int, int, int],
+    cabin_bbox: Tuple[int, int, int, int],
+    track_id: int,
+    label: str,
+    score: float,
+) -> np.ndarray:
+    canvas = frame.copy()
+    cv2.rectangle(canvas, cabin_bbox[:2], cabin_bbox[2:], (0, 215, 255), 2)
+    _label_vehicle(canvas, bbox, f"#{track_id} {label} {score:.2f}")
+    return canvas
+
+
+# One blurred picture must not accuse anyone: this many sharp ones have to agree.
+CABIN_MIN_SAMPLES = 3
+
+
+def new_cabin_record(track: Track, frame_idx: int) -> Dict[str, Any]:
+    return {
+        "track_id": track.track_id,
+        "class_name": track.class_name,
+        "samples": [],
+        "best_frame_bgr": None,
+        "best_bbox": None,
+        "best_cabin_bbox": None,
+        "best_quality": -1.0,
+        "best_frame_idx": frame_idx,
+        "det_score": track.score,
+    }
+
+
+def add_cabin_sample(
+    record: Dict[str, Any],
+    cabin: CabinResult,
+    frame: np.ndarray,
+    bbox: Tuple[float, float, float, float],
+    frame_idx: int,
+) -> None:
+    area = float(cabin.crop_bgr.shape[0] * cabin.crop_bgr.shape[1])
+    quality = _sharpness(cabin.crop_bgr) * np.sqrt(max(1.0, area))
+    record["samples"].append(
+        {
+            "quality": quality,
+            "cabin_visible_score": cabin.cabin_visible_score,
+            "no_seatbelt_score": cabin.no_seatbelt_score,
+            "phone_driving_score": cabin.phone_driving_score,
+            "cell_phone_det_score": cabin.cell_phone_det_score,
+        }
+    )
+    if quality > record["best_quality"]:
+        record["best_quality"] = quality
+        record["best_frame_bgr"] = frame.copy()
+        record["best_bbox"] = _clamp_bbox(bbox, frame.shape)
+        record["best_cabin_bbox"] = cabin.cabin_bbox
+        record["best_frame_idx"] = frame_idx
+
+
+def cabin_infractions(
+    record: Dict[str, Any], classifier: CabinInfractionClassifier, check_seatbelt: bool, check_phone: bool
+) -> Tuple[List[Tuple[str, float, str]], Dict[str, Any]]:
+    """The infractions (code, score, label) the sharpest samples agree on, with the scores to show."""
+    if not record["samples"] or record["best_frame_bgr"] is None or record["best_bbox"] is None:
+        return [], {}
+    readable = [s for s in record["samples"] if s["cabin_visible_score"] > 0]
+    if len(readable) < CABIN_MIN_SAMPLES:
+        return [], {}
+    top = sorted(readable, key=lambda s: s["quality"], reverse=True)[:4]
+
+    def mean(key: str) -> float:
+        return round(float(np.mean([s[key] for s in top])), 4)
+
+    predictions = {
+        "cabin_visible_score": mean("cabin_visible_score"),
+        "no_seatbelt_score": mean("no_seatbelt_score"),
+        "phone_driving_score": mean("phone_driving_score"),
+        "cell_phone_det_score": round(float(max(s["cell_phone_det_score"] for s in top)), 4),
+        "vehicle_class": record["class_name"],
+    }
+
+    def agreed(key: str, threshold: float) -> bool:
+        above = sum(s[key] >= threshold for s in top)
+        return predictions[key] >= threshold and above >= CABIN_MIN_SAMPLES
+
+    found = []
+    if check_seatbelt and agreed("no_seatbelt_score", classifier.seatbelt_threshold):
+        found.append(("NO_SEATBELT", predictions["no_seatbelt_score"], "SANS CEINTURE"))
+    if check_phone and agreed("phone_driving_score", classifier.phone_threshold):
+        found.append(("PHONE_DRIVING", predictions["phone_driving_score"], "TELEPHONE AU VOLANT"))
+    return found, predictions
+
+
 class VisionPipeline:
     def __init__(self, models_dir: Optional[Path] = None):
         data_dir = Path(os.environ.get("DATA_DIR", "/data"))
@@ -163,14 +286,14 @@ class VisionPipeline:
         )
         self.cabin_clf = CabinInfractionClassifier(
             str(self.models_dir / "siglip2_vision_fp16.onnx"),
-            str(self.models_dir / "siglip2_cabin_prompts.npz"),
+            str(self.models_dir / "cabin_head.npz"),
             intra_op_threads=intra,
         )
         self.model_versions = {
             "vehicle_detector": "YOLOX-S (ONNX, Apache 2.0)",
             "tracker": "ByteTrack (Kalman + Hungarian, MIT)",
             "helmet_classifier": "ConvNeXt-Tiny HELMET (ONNX, CC-BY-4.0 / Apache 2.0)",
-            "cabin_classifier": "SigLIP 2 Base FP16 (ONNX, Apache 2.0)",
+            "cabin_classifier": "SigLIP 2 Base FP16 (ONNX, Apache 2.0) + modèle entraîné (cabin_head)",
             "plate_detector": "YOLOv9-T 384 end2end (ONNX, MIT)",
             "plate_ocr": "RapidOCR / PP-OCRv4 (ONNX, Apache 2.0)",
         }
@@ -247,14 +370,11 @@ class VisionPipeline:
                 if red_light_analyzer is not None and red_light_analyzer.is_stop_line_configured:
                     rl_ev = red_light_analyzer.check_track_crossing(tr.track_id, tr.bbox, frame.shape)
                     if rl_ev is not None:
-                        x1, y1, x2, y2 = [int(v) for v in tr.bbox]
-                        x1, y1 = max(0, x1), max(0, y1)
-                        x2, y2 = min(frame.shape[1], max(x1 + 1, x2)), min(frame.shape[0], max(y1 + 1, y2))
                         red_light_events.append(
                             {
                                 "track_id": tr.track_id,
                                 "class_name": tr.class_name,
-                                "bbox": (x1, y1, x2, y2),
+                                "bbox": _clamp_bbox(tr.bbox, frame.shape),
                                 "det_score": float(tr.score),
                                 "frame_idx": frame_idx,
                                 "frame_bgr": frame.copy(),
@@ -273,15 +393,7 @@ class VisionPipeline:
                     vrec = vehicle_records.get(tr.track_id)
                     if vrec is None:
                         vrec = {
-                            "track_id": tr.track_id,
-                            "class_name": tr.class_name,
-                            "samples": [],
-                            "best_frame_bgr": None,
-                            "best_bbox": None,
-                            "best_cabin_bbox": None,
-                            "best_quality": -1.0,
-                            "best_frame_idx": frame_idx,
-                            "det_score": tr.score,
+                            **new_cabin_record(tr, frame_idx),
                             "clip_frames": ring.snapshot(),
                             "clip_started": False,
                             "post_remaining": 0,
@@ -297,31 +409,7 @@ class VisionPipeline:
                             check_phone=check_phone,
                         )
                         if cab is not None:
-                            sharp = _sharpness(cab.crop_bgr)
-                            area = float(cab.crop_bgr.shape[0] * cab.crop_bgr.shape[1])
-                            q = sharp * np.sqrt(max(1.0, area))
-                            vrec["samples"].append(
-                                {
-                                    "quality": q,
-                                    "cabin_visible_score": cab.cabin_visible_score,
-                                    "no_seatbelt_score": cab.no_seatbelt_score,
-                                    "phone_driving_score": cab.phone_driving_score,
-                                    "siglip_phone_score": cab.siglip_phone_score,
-                                    "cell_phone_det_score": cab.cell_phone_det_score,
-                                }
-                            )
-                            if q > vrec["best_quality"]:
-                                vrec["best_quality"] = q
-                                vrec["best_frame_bgr"] = frame.copy()
-                                bx1, by1, bx2, by2 = [int(v) for v in tr.bbox]
-                                vrec["best_bbox"] = (
-                                    max(0, bx1),
-                                    max(0, by1),
-                                    min(frame.shape[1], max(bx1 + 1, bx2)),
-                                    min(frame.shape[0], max(by1 + 1, by2)),
-                                )
-                                vrec["best_cabin_bbox"] = cab.cabin_bbox
-                                vrec["best_frame_idx"] = frame_idx
+                            add_cabin_sample(vrec, cab, frame, tr.bbox, frame_idx)
                             if (
                                 (check_seatbelt and cab.no_seatbelt_score >= self.cabin_clf.seatbelt_threshold)
                                 or (check_phone and cab.phone_driving_score >= self.cabin_clf.phone_threshold)
@@ -431,7 +519,7 @@ class VisionPipeline:
             if progress_cb and frame_idx % 10 == 0 and total_frames > 0:
                 pct = min(90.0, (frame_idx / total_frames) * 88.0)
                 progress_cb(
-                    pct=round(pct, 1),
+                    progress_pct=round(pct, 1),
                     frames_processed=frame_idx,
                     total_frames=total_frames,
                     fps=fps,
@@ -553,21 +641,8 @@ class VisionPipeline:
             encode_jpegs_to_mp4(rl["clip_frames"] or ring.snapshot(), clip_path, fps=fps)
             raw_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_raw.jpg"
             cv2.imwrite(str(raw_path), f_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
-            ann_snap = f_bgr.copy()
-            if red_light_analyzer is not None:
-                red_light_analyzer.draw_overlay(ann_snap)
+            ann_snap = draw_red_light_snapshot(f_bgr, bbox, tid, rl["red_confidence"], red_light_analyzer)
             x1, y1, x2, y2 = bbox
-            cv2.rectangle(ann_snap, (x1, y1), (x2, y2), (48, 59, 255), 3)
-            cv2.putText(
-                ann_snap,
-                f"#{tid} FEU ROUGE {rl['red_confidence']:.2f}",
-                (x1, max(20, y1 - 8)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
-                (48, 59, 255),
-                2,
-                cv2.LINE_AA,
-            )
             ann_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_ann.jpg"
             cv2.imwrite(str(ann_path), ann_snap, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
             crop_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_crop.jpg"
@@ -619,20 +694,7 @@ class VisionPipeline:
 
         # Finalize cabin infraction events (NO_SEATBELT, PHONE_DRIVING)
         for vrec in vehicle_records.values():
-            samples = vrec["samples"]
-            if not samples or vrec["best_frame_bgr"] is None or vrec["best_bbox"] is None:
-                continue
-            top = sorted(samples, key=lambda s: s["quality"], reverse=True)[:4]
-            avg_vis = round(float(np.mean([s["cabin_visible_score"] for s in top])), 4)
-            avg_sb = round(float(np.mean([s["no_seatbelt_score"] for s in top])), 4)
-            avg_ph = round(float(np.mean([s["phone_driving_score"] for s in top])), 4)
-            max_ph_det = round(float(max(s["cell_phone_det_score"] for s in top)), 4)
-
-            triggers = []
-            if check_seatbelt and avg_sb >= self.cabin_clf.seatbelt_threshold:
-                triggers.append(("NO_SEATBELT", avg_sb, "SANS CEINTURE"))
-            if check_phone and avg_ph >= self.cabin_clf.phone_threshold:
-                triggers.append(("PHONE_DRIVING", avg_ph, "TELEPHONE AU VOLANT"))
+            triggers, predictions = cabin_infractions(vrec, self.cabin_clf, check_seatbelt, check_phone)
             if not triggers:
                 continue
 
@@ -656,20 +718,7 @@ class VisionPipeline:
                 cv2.imwrite(str(plate_path), pc, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
 
             for cat_code, cat_score, cat_label in triggers:
-                ann_snap = f_bgr.copy()
-                x1, y1, x2, y2 = bbox
-                cv2.rectangle(ann_snap, (x1, y1), (x2, y2), (48, 59, 255), 3)
-                cv2.rectangle(ann_snap, (cbbox[0], cbbox[1]), (cbbox[2], cbbox[3]), (0, 215, 255), 2)
-                cv2.putText(
-                    ann_snap,
-                    f"#{vrec['track_id']} {cat_label} {cat_score:.2f}",
-                    (x1, max(20, y1 - 8)),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.55,
-                    (48, 59, 255),
-                    2,
-                    cv2.LINE_AA,
-                )
+                ann_snap = draw_cabin_snapshot(f_bgr, bbox, cbbox, vrec["track_id"], cat_label, cat_score)
                 ann_path = tmp_dir / f"cabin_{vrec['track_id']}_{cat_code}_ann.jpg"
                 cv2.imwrite(str(ann_path), ann_snap, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
                 events.append(
@@ -684,13 +733,7 @@ class VisionPipeline:
                         "vehicle_det_score": round(vrec["det_score"], 4),
                         "helmet_no_helmet_score": cat_score,
                         "helmet_score": 0.0,
-                        "rider_predictions": {
-                            "cabin_visible_score": avg_vis,
-                            "no_seatbelt_score": avg_sb,
-                            "phone_driving_score": avg_ph,
-                            "cell_phone_det_score": max_ph_det,
-                            "vehicle_class": vrec["class_name"],
-                        },
+                        "rider_predictions": predictions,
                         "plate_raw_ocr": p_res.raw_text if p_res else "",
                         "plate_normalized": p_res.normalized_plate if p_res else "",
                         "plate_format": p_res.format_detected if p_res else "UNKNOWN",
@@ -706,7 +749,7 @@ class VisionPipeline:
                         "model_metadata": {
                             **self.model_versions,
                             "infraction": cat_code,
-                            "samples_evaluated": len(samples),
+                            "samples_evaluated": len(vrec["samples"]),
                         },
                     }
                 )
@@ -783,8 +826,12 @@ def upload_and_submit_job_results(
         ann_sha = str(meta["sha256"])
         ann_size = int(meta["size_bytes"])
 
+    # An interrupted attempt may have submitted some of these already.
+    known = {(d["track_id"], d["category"]) for d in job.get("existing_dossiers") or []}
     created_dossiers = []
     for ev in analysis["events"]:
+        if (ev["track_id"], ev.get("category", "NO_HELMET_MOTO")) in known:
+            continue
         ev_uuid = uuid.uuid4().hex[:10]
         uploaded_files = []
         mime_map = {
@@ -803,6 +850,7 @@ def upload_and_submit_job_results(
 
         payload = {
             "video_job_id": job["id"],
+            "attempt": job.get("attempt"),
             "category": ev.get("category", "NO_HELMET_MOTO"),
             "event_timestamp": datetime.now(timezone.utc).isoformat(),
             "video_offset_seconds": ev["video_offset_seconds"],
@@ -833,7 +881,8 @@ def upload_and_submit_job_results(
         "frames_processed": analysis["total_frames"],
         "vehicles_detected": analysis["vehicles_detected"],
         "motorcycles_tracked": analysis["motorcycles_tracked"],
-        "infractions_detected": len(created_dossiers),
+        "infractions_detected": len(known) + len(created_dossiers),
+        "attempt": job.get("attempt"),
         "annotated_video_key": ann_key,
         "annotated_video_sha256": ann_sha,
         "annotated_video_size": ann_size,

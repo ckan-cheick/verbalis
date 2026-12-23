@@ -8,7 +8,7 @@ import { Column, DataTable } from "@/components/admin/data-table";
 import { ALL, FilterSelect, SelectField } from "@/components/admin/fields";
 import { useDialogTarget } from "@/components/admin/form-dialog";
 import { PageHeader } from "@/components/admin/page-header";
-import { Status } from "@/components/admin/status";
+import { DetectionStatus, Status } from "@/components/admin/status";
 import { CameraLiveModal, streamStatusTone } from "@/components/camera-live-modal";
 import { Figures, Notice, Plate, Tag } from "@/components/display";
 import { Button } from "@/components/keyframery/button";
@@ -103,14 +103,12 @@ const infractionColumns: Column<InfractionTypeInfo>[] = [
     header: "Analyse IA",
     sort: (type) => type.pipeline_status,
     cell: (type) => (
-      <Status tone={type.pipeline_status === "ACTIVE_MVP" ? "ok" : "off"}>
-        {type.pipeline_status === "ACTIVE_MVP" ? "En service" : "Prévue"}
-      </Status>
+      <DetectionStatus status={type.pipeline_status} />
     ),
   },
   {
     key: "zone",
-    header: "ROI",
+    header: "Zones à régler",
     sort: (type) => (type.requires_roi ? 0 : 1),
     cell: (type) => (type.requires_roi ? "Oui" : "Non"),
   },
@@ -269,7 +267,7 @@ export default function TerritoryPage() {
             <TabsTab value="map">Carte</TabsTab>
             <TabsTab value="cameras">Caméras</TabsTab>
             <TabsTab value="live">Direct</TabsTab>
-            <TabsTab value="roi">Zones ROI</TabsTab>
+            <TabsTab value="roi">Réglage feu rouge</TabsTab>
             <TabsTab value="infractions">Infractions</TabsTab>
             <TabsTab value="vehicles">Registre fictif</TabsTab>
           </TabsList>
@@ -424,7 +422,7 @@ export default function TerritoryPage() {
 
           <TabsPanel value="infractions">
             <Notice className="mb-4">
-              4 infractions sont analysées par l&apos;IA aujourd&apos;hui (casque moto, feu rouge, ceinture de sécurité, téléphone au volant). Aucune sanction n&apos;est automatique.
+              Seules les infractions « En service » sont signalées par l&apos;IA. « À entraîner » : le modèle doit d&apos;abord apprendre sur de vraies photos et réussir son contrôle. Aucune sanction n&apos;est automatique.
             </Notice>
             <DataTable
               rows={infractionTypes.data}

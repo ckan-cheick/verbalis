@@ -261,6 +261,17 @@ class PasswordResetSerializer(serializers.Serializer):
         return value
 
 
+class ChangePasswordSerializer(PasswordResetSerializer):
+    current_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        if attrs["password"] == attrs["current_password"]:
+            raise serializers.ValidationError(
+                {"password": "Choisissez un mot de passe différent de l'actuel."}
+            )
+        return attrs
+
+
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField()
     password = serializers.CharField(write_only=True)

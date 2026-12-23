@@ -26,6 +26,7 @@ from .models import Permission, Role, UserSession
 from .permissions import IsMFAVerified, RequirePermission
 from .rbac import ADMIN_LOCKED_PERMISSIONS, user_has_permission
 from .serializers import (
+    ChangePasswordSerializer,
     LoginSerializer,
     PasswordResetSerializer,
     PermissionSerializer,
@@ -83,6 +84,25 @@ def _issue_mfa_tokens(user: User, request=None) -> dict[str, str]:
     }
 
 
+def _current_session_id(request) -> str | None:
+    token = request.auth
+    return token.get("session_id") if token is not None and hasattr(token, "get") else None
+
+
+def _password_mark(user: User) -> str:
+    """Ties a 2FA challenge to the password that opened it."""
+    return user.get_session_auth_hash()[:16]
+
+
+def _revoke_sessions(user: User, *, by: User, reason: str, keep: str | None = None) -> int:
+    sessions = UserSession.objects.filter(
+        user=user, revoked_at__isnull=True, expires_at__gt=timezone.now()
+    )
+    if keep:
+        sessions = sessions.exclude(pk=keep)
+    return sessions.update(revoked_at=timezone.now(), revoked_by=by, revoke_reason=reason)
+
+
 def _locked_response(user: User) -> Response:
     remaining_s = max(1, int((user.locked_until - timezone.now()).total_seconds())) if user.locked_until else 60
     remaining_min = max(1, math.ceil(remaining_s / 60))
@@ -109,6 +129,8 @@ def _role_snapshot(role: Role) -> dict:
 
 
 class LoginView(APIView):
+    # An old token left in the browser must not prevent its owner from signing in again.
+    authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [LoginRateThrottle]
 
@@ -167,7 +189,7 @@ class LoginView(APIView):
             )
 
         challenge = signing.dumps(
-            {"uid": user.pk, "username": user.username},
+            {"uid": user.pk, "username": user.username, "pwd": _password_mark(user)},
             salt=MFA_CHALLENGE_SALT,
         )
         record_audit(
@@ -200,6 +222,7 @@ class LoginView(APIView):
 
 
 class Verify2FAView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [Verify2FARateThrottle]
 
@@ -232,6 +255,11 @@ class Verify2FAView(APIView):
         if user is None:
             return Response(
                 {"detail": "Utilisateur introuvable ou inactif."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        if data.get("pwd") != _password_mark(user):
+            return Response(
+                {"detail": "Le mot de passe a changé. Veuillez vous reconnecter."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
@@ -306,6 +334,7 @@ class Verify2FAView(APIView):
 
 
 class RefreshView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -379,6 +408,59 @@ class MeView(APIView):
             .get(pk=request.user.pk)
         )
         return Response(UserSerializer(user).data)
+
+
+class ChangePasswordView(APIView):
+    """A user changes their own password; their other sessions are closed."""
+
+    permission_classes = [IsAuthenticated, IsMFAVerified]
+
+    def post(self, request):
+        ip = get_client_ip(request)
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            if user.is_locked:
+                return _locked_response(user)
+            serializer = ChangePasswordSerializer(data=request.data, context={"user": user})
+            serializer.is_valid(raise_exception=True)
+
+            # An unattended session must not allow guessing the password without limit.
+            if not user.check_password(serializer.validated_data["current_password"]):
+                locked_now = user.record_failed_attempt(
+                    max_attempts=settings.LOGIN_MAX_FAILED_ATTEMPTS,
+                    lock_minutes=settings.LOGIN_LOCKOUT_MINUTES,
+                )
+                record_audit(
+                    action="ACCOUNT_LOCKED" if locked_now else "USER_PASSWORD_CHANGE_FAILED",
+                    actor=user,
+                    target_type="USER",
+                    target_id=str(user.pk),
+                    reason="Changement de mot de passe refusé : mot de passe actuel incorrect",
+                    ip_address=ip,
+                )
+                if locked_now:
+                    return _locked_response(user)
+                return Response(
+                    {"current_password": ["Le mot de passe actuel est incorrect."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            user.set_password(serializer.validated_data["password"])
+            user.save(update_fields=["password"])
+            user.reset_lockout()
+            closed = _revoke_sessions(
+                user, by=user, reason="Changement du mot de passe", keep=_current_session_id(request)
+            )
+            record_audit(
+                action="USER_PASSWORD_CHANGED",
+                actor=user,
+                target_type="USER",
+                target_id=str(user.pk),
+                reason=f"{user.username} a changé son mot de passe",
+                metadata={"username": user.username, "sessions_closed": closed},
+                ip_address=ip,
+            )
+        return Response({"detail": "Mot de passe changé.", "sessions_closed": closed})
 
 
 class PermissionListView(APIView):
@@ -608,13 +690,19 @@ class UserResetPasswordView(APIView):
         with transaction.atomic():
             user.set_password(serializer.validated_data["password"])
             user.save(update_fields=["password"])
+            closed = _revoke_sessions(
+                user,
+                by=request.user,
+                reason="Réinitialisation du mot de passe",
+                keep=_current_session_id(request) if user.pk == request.user.pk else None,
+            )
             record_audit(
                 action="USER_PASSWORD_RESET",
                 actor=request.user,
                 target_type="USER",
                 target_id=str(user.pk),
                 reason=f"Réinitialisation du mot de passe de {user.username}",
-                metadata={"username": user.username},
+                metadata={"username": user.username, "sessions_closed": closed},
                 ip_address=get_client_ip(request),
             )
         return Response(UserSerializer(user).data)
@@ -636,13 +724,16 @@ class UserReset2FAView(APIView):
             user.totp_secret = pyotp.random_base32()
             user.totp_confirmed = False
             user.save(update_fields=["totp_secret", "totp_confirmed"])
+            closed = _revoke_sessions(
+                user, by=request.user, reason="Réinitialisation de la double authentification"
+            )
             record_audit(
                 action="USER_2FA_RESET",
                 actor=request.user,
                 target_type="USER",
                 target_id=str(user.pk),
                 reason=f"Réinitialisation de la 2FA de {user.username}",
-                metadata={"username": user.username},
+                metadata={"username": user.username, "sessions_closed": closed},
                 ip_address=get_client_ip(request),
             )
         return Response(UserSerializer(user).data)

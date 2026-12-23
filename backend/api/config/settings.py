@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.gis",
+    "django.contrib.postgres",
     "rest_framework",
     "corsheaders",
     "drf_spectacular",
@@ -199,6 +200,22 @@ if not DEBUG and not TESTING:
 RETENTION_DAYS_DEFAULT = int(os.environ.get("RETENTION_DAYS_DEFAULT", "30"))
 RETENTION_DAYS_REJECTED = int(os.environ.get("RETENTION_DAYS_REJECTED", "7"))
 RETENTION_DAYS_VALIDATED = int(os.environ.get("RETENTION_DAYS_VALIDATED", "90"))
+
+# Notices of infringement: who issues them, and the server that e-mails them (none by default).
+CITATION_ISSUER = os.environ.get("CITATION_ISSUER", "Siraba, surveillance routière")
+CITATION_CONTACT = os.environ.get("CITATION_CONTACT", "")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() in ("1", "true", "yes")
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "ne-pas-repondre@siraba.local")
+
+VIDEO_UPLOAD_MAX_MB = int(os.environ.get("VIDEO_UPLOAD_MAX_MB", "500"))
+# The worker reports every 15 s: past this silence it is considered stopped.
+VIDEO_JOB_STALE_SECONDS = int(os.environ.get("VIDEO_JOB_STALE_SECONDS", "90"))
+VIDEO_JOB_MAX_ATTEMPTS = int(os.environ.get("VIDEO_JOB_MAX_ATTEMPTS", "3"))
 
 # Supervision / QA thresholds
 SUPERVISION_CONFIDENCE_THRESHOLD = float(os.environ.get("SUPERVISION_CONFIDENCE_THRESHOLD", "0.75"))

@@ -314,7 +314,7 @@ export default function UsersPage() {
         title="Changer le mot de passe"
         description={
           password.target.record
-            ? `Pour ${fullName(password.target.record)}. Les sessions déjà ouvertes restent valides jusqu'à 8 heures : pour couper l'accès tout de suite, désactivez le compte.`
+            ? `Pour ${fullName(password.target.record)}. Ses sessions ouvertes seront fermées : il faudra se reconnecter avec ce mot de passe.`
             : undefined
         }
         submitLabel="Changer le mot de passe"

@@ -14,7 +14,7 @@ FICTIVE_PREFIX = "[FICTIF]"
 class SyntheticOwnerSerializer(serializers.ModelSerializer):
     class Meta:
         model = SyntheticOwner
-        fields = ["id", "full_name", "address", "commune", "phone_synthetic", "is_synthetic"]
+        fields = ["id", "full_name", "address", "commune", "phone_synthetic", "email", "is_synthetic"]
 
     def validate_full_name(self, value):
         """Every owner stays visibly fictitious, whoever typed the record."""

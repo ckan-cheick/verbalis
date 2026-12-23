@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .citations import DossierCitationView
 from .exports import DossierExportCSVView, DossierExportPDFView
 from .live_events import LiveStreamTokenView, live_events_sse_view
 from .overview import StatsOverviewView
@@ -27,6 +28,7 @@ urlpatterns = [
     path("dossiers/export/csv/", DossierExportCSVView.as_view(), name="dossiers-export-csv"),
     path("dossiers/<uuid:dossier_id>/", DossierDetailView.as_view(), name="dossier-detail"),
     path("dossiers/<uuid:dossier_id>/export/pdf/", DossierExportPDFView.as_view(), name="dossier-export-pdf"),
+    path("dossiers/<uuid:dossier_id>/citation/", DossierCitationView.as_view(), name="dossier-citation"),
     path("live/stream-token/", LiveStreamTokenView.as_view(), name="live-stream-token"),
     path("live/events/", live_events_sse_view, name="live-events-sse"),
     path("dossiers/<uuid:dossier_id>/decide/", DossierDecideView.as_view(), name="dossier-decide"),

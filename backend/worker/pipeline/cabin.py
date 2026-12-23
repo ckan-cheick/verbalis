@@ -14,13 +14,14 @@ from .detector import YoloxDetector
 
 logger = logging.getLogger("worker.cabin")
 
+UNREACHABLE = 2.0
+
 
 @dataclass
 class CabinResult:
     cabin_visible_score: float
     no_seatbelt_score: float
     phone_driving_score: float
-    siglip_phone_score: float
     cell_phone_det_score: float
     cabin_bbox: Tuple[int, int, int, int]
     crop_bgr: np.ndarray
@@ -33,13 +34,9 @@ def _l2_normalize(vec: np.ndarray) -> np.ndarray:
     return vec / norm
 
 
-def _softmax2(pos_sim: float, neg_sim: float, temp: float = 12.0) -> float:
-    a = pos_sim * temp
-    b = neg_sim * temp
-    m = max(a, b)
-    ea = np.exp(a - m)
-    eb = np.exp(b - m)
-    return float(ea / (ea + eb))
+def phone_detection_score(detector: YoloxDetector, crop_bgr: np.ndarray) -> float:
+    """How surely YOLOX sees a phone in the cabin (0 when it sees none)."""
+    return max((d.score for d in detector.detect_classes(crop_bgr, allowed_class_ids={67}, score_thr=0.05)), default=0.0)
 
 
 def extract_cabin_crop(
@@ -59,38 +56,41 @@ def extract_cabin_crop(
     return frame_bgr[cy1:cy2, cx1:cx2].copy(), (cx1, cy1, cx2, cy2)
 
 
+def driver_side(crop_bgr: np.ndarray) -> np.ndarray:
+    """The half of the cabin where the driver sits: on the right of the picture, the wheel being on the left."""
+    return crop_bgr[:, crop_bgr.shape[1] // 2 :]
+
+
 class CabinInfractionClassifier:
     """
-    Apache 2.0 Google SigLIP 2 Base FP16 zero-shot vision classifier for cabin
-    infractions (NO_SEATBELT, PHONE_DRIVING), fused with YOLOX COCO class 67
-    (cell_phone) detection on the zoomed windshield crop.
+    Seat belt and phone, seen through the windshield.
+
+    SigLIP 2 (Apache 2.0) turns the cabin into numbers; a small model trained by
+    `eval.train_cabin` on annotated roadside photos reads them. An infraction is only checked if
+    that model passed its exam on cameras it had never seen: without it, nothing is reported.
     """
 
-    def __init__(
-        self,
-        model_path: str,
-        prompts_path: str,
-        seatbelt_threshold: float = 0.62,
-        phone_threshold: float = 0.62,
-        cabin_visibility_threshold: float = 0.45,
-        intra_op_threads: int = 2,
-    ):
-        self.seatbelt_threshold = seatbelt_threshold
-        self.phone_threshold = phone_threshold
-        self.cabin_visibility_threshold = cabin_visibility_threshold
+    def __init__(self, model_path: str, head_path: str, intra_op_threads: int = 2, for_training: bool = False):
+        # Scores are at most 1: an infraction without a proven model can never reach this.
+        self.seatbelt_threshold = UNREACHABLE
+        self.phone_threshold = UNREACHABLE
         self.available = False
         self.session: Optional[ort.InferenceSession] = None
-        self.input_name = ""
-        self.input_dtype: np.dtype = np.float32
-        self.output_index = 0
-        self.prompts: dict[str, np.ndarray] = {}
+        self.head: dict[str, np.ndarray] = {}
 
-        if not os.path.exists(model_path) or not os.path.exists(prompts_path):
-            logger.warning(
-                "SigLIP 2 cabin model or prompts file missing (%s / %s); cabin AI disabled.",
-                model_path,
-                prompts_path,
-            )
+        if os.path.exists(head_path):
+            with np.load(head_path) as data:
+                self.head = {key: data[key] for key in data.files}
+            for code, attribute in (("NO_SEATBELT", "seatbelt_threshold"), ("PHONE_DRIVING", "phone_threshold")):
+                threshold = float(self.head.get(f"{code}_threshold", np.nan))
+                if np.isfinite(threshold):
+                    setattr(self, attribute, threshold)
+        trained = min(self.seatbelt_threshold, self.phone_threshold) < UNREACHABLE
+        if not (trained or for_training):
+            logger.warning("Seat belt and phone are off: no model has passed its exam yet (%s).", head_path)
+            return
+        if not os.path.exists(model_path):
+            logger.warning("SigLIP 2 model missing (%s); seat belt and phone are off.", model_path)
             return
 
         opts = ort.SessionOptions()
@@ -112,15 +112,8 @@ class CabinInfractionClassifier:
                 self.output_index = i
                 break
 
-        data = np.load(prompts_path)
-        for key in ("cabin_visible", "cabin_occluded", "no_seatbelt", "seatbelt_on", "phone_driving", "no_phone"):
-            if key in data:
-                self.prompts[key] = _l2_normalize(data[key].astype(np.float32).reshape(-1))
-
-        self.available = len(self.prompts) == 6
-        if self.available:
-            dtype_label = "FP16" if self.input_dtype == np.float16 else "FP32"
-            logger.info("SigLIP 2 %s cabin classifier loaded successfully (Apache 2.0).", dtype_label)
+        self.available = True
+        logger.info("Cabin model loaded (seat belt: %s, phone: %s).", self.seatbelt_threshold, self.phone_threshold)
 
     def encode_image(self, crop_bgr: np.ndarray) -> Optional[np.ndarray]:
         if not self.available or self.session is None or crop_bgr is None or crop_bgr.size == 0:
@@ -136,6 +129,10 @@ class CabinInfractionClassifier:
         else:
             vec = out[0]
         return _l2_normalize(vec.astype(np.float32))
+
+    def _score(self, code: str, features: np.ndarray) -> float:
+        value = float(features @ self.head[f"{code}_weights"] + self.head[f"{code}_bias"])
+        return float(1.0 / (1.0 + np.exp(-np.clip(value, -30, 30))))
 
     def analyze_cabin(
         self,
@@ -153,47 +150,24 @@ class CabinInfractionClassifier:
             return None
 
         crop, cabin_bbox = extract_cabin_crop(frame_bgr, vehicle_bbox)
-        emb = self.encode_image(crop)
+        driver = driver_side(crop)
+        emb = self.encode_image(driver)
         if emb is None:
             return None
 
-        vis_score = _softmax2(
-            float(np.dot(emb, self.prompts["cabin_visible"])),
-            float(np.dot(emb, self.prompts["cabin_occluded"])),
-            temp=12.0,
-        )
-
-        no_seatbelt_score = 0.0
-        if check_seatbelt and vis_score >= self.cabin_visibility_threshold:
-            no_seatbelt_score = _softmax2(
-                float(np.dot(emb, self.prompts["no_seatbelt"])),
-                float(np.dot(emb, self.prompts["seatbelt_on"])),
-                temp=12.0,
-            )
-
-        siglip_phone_score = 0.0
-        cell_phone_det_score = 0.0
-        phone_driving_score = 0.0
-        if check_phone and vis_score >= self.cabin_visibility_threshold:
-            siglip_phone_score = _softmax2(
-                float(np.dot(emb, self.prompts["phone_driving"])),
-                float(np.dot(emb, self.prompts["no_phone"])),
-                temp=12.0,
-            )
-            if detector is not None:
-                phone_dets = detector.detect_classes(crop, allowed_class_ids={67}, score_thr=0.22)
-                if phone_dets:
-                    cell_phone_det_score = max(d.score for d in phone_dets)
-            if cell_phone_det_score >= 0.25 and siglip_phone_score >= 0.45:
-                phone_driving_score = min(0.99, max(siglip_phone_score, cell_phone_det_score) + 0.15)
-            else:
-                phone_driving_score = max(siglip_phone_score, cell_phone_det_score)
+        # A car seen from behind or from above looks like none of the photos learnt from.
+        readable = float(emb @ self.head["centroid"]) >= float(self.head["min_similarity"])
+        no_seatbelt_score = phone_driving_score = cell_phone_det_score = 0.0
+        if readable and check_seatbelt and self.seatbelt_threshold < UNREACHABLE:
+            no_seatbelt_score = self._score("NO_SEATBELT", emb)
+        if readable and check_phone and self.phone_threshold < UNREACHABLE:
+            cell_phone_det_score = phone_detection_score(detector, driver) if detector is not None else 0.0
+            phone_driving_score = self._score("PHONE_DRIVING", np.append(emb, cell_phone_det_score))
 
         return CabinResult(
-            cabin_visible_score=round(vis_score, 4),
+            cabin_visible_score=float(readable),
             no_seatbelt_score=round(no_seatbelt_score, 4),
             phone_driving_score=round(phone_driving_score, 4),
-            siglip_phone_score=round(siglip_phone_score, 4),
             cell_phone_det_score=round(cell_phone_det_score, 4),
             cabin_bbox=cabin_bbox,
             crop_bgr=crop,

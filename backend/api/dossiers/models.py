@@ -46,6 +46,9 @@ class VideoJob(models.Model):
         on_delete=models.SET_NULL,
         related_name="submitted_jobs",
     )
+    # Lease of the worker: a job whose heartbeat stops is handed to the next claim.
+    attempts = models.PositiveSmallIntegerField(default=0)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 
@@ -127,6 +130,8 @@ class Dossier(models.Model):
     requires_supervision = models.BooleanField(default=False, db_index=True)
     supervision_reason = models.CharField(max_length=255, blank=True, default="")
     expires_at = models.DateTimeField(default=default_expiry)
+    # Set once the evidence files were deleted at the end of the retention period.
+    evidence_purged_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -150,6 +155,7 @@ class EvidenceFile(models.Model):
         SNAPSHOT_ANNOTATED = "SNAPSHOT_ANNOTATED", "Image annotée"
         RIDER_CROP = "RIDER_CROP", "Recadrage moto / conducteur"
         PLATE_CROP = "PLATE_CROP", "Recadrage plaque"
+        CITATION_PDF = "CITATION_PDF", "Avis de contravention (PDF)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="evidence_files")
@@ -215,6 +221,32 @@ class Decision(models.Model):
 
     def __str__(self) -> str:
         return f"{self.dossier.reference} — {self.stage}: {self.outcome} ({self.decided_by.username})"
+
+
+class Citation(models.Model):
+    """The notice of infringement sent to the owner once a person has validated the dossier."""
+
+    dossier = models.OneToOneField(Dossier, on_delete=models.CASCADE, related_name="citation")
+    number = models.CharField(max_length=32, unique=True)
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="citations")
+    issued_at = models.DateTimeField()
+    amount_fcfa = models.PositiveIntegerField(null=True, blank=True)
+    # As printed: the register may change later.
+    recipient_name = models.CharField(max_length=160)
+    recipient_address = models.CharField(max_length=400)
+    plate_number = models.CharField(max_length=32)
+    document = models.OneToOneField(EvidenceFile, on_delete=models.RESTRICT, related_name="citation")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_to = models.EmailField(blank=True, default="")
+    send_error = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Avis de contravention"
+        verbose_name_plural = "Avis de contravention"
+        ordering = ["-issued_at"]
+
+    def __str__(self) -> str:
+        return f"{self.number} — {self.plate_number}"
 
 
 class EvaluationRun(models.Model):

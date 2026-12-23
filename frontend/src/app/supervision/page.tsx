@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { DetailList, Figures, Notice, Panel, Plate, Thumbnail } from "@/components/display";
 import { Tabs, TabsList, TabsPanel, TabsPanels, TabsTab } from "@/components/keyframery/tabs";
 import { apiFetch, DossierListItem, getStoredUser, hasPermission, StatsSummary } from "@/lib/api";
+import { useDossierPage } from "@/lib/dossiers";
 import { formatDate, formatPct } from "@/lib/utils";
 
 interface QualityStats extends StatsSummary {
@@ -18,11 +19,7 @@ const OUTCOMES: Record<string, string> = { VALIDATED: "Validé", REJECTED: "Reje
 export default function SupervisionPage() {
   const user = getStoredUser();
   const supervises = hasPermission(user, "dossiers:supervise");
-  const queue = useQuery<{ results: DossierListItem[] }, Error>({
-    queryKey: ["dossiers", "supervision"],
-    queryFn: () => apiFetch("/dossiers/?status=PENDING_SUPERVISION"),
-    refetchInterval: 15_000,
-  });
+  const { query: queue, search, paging } = useDossierPage({ status: "PENDING_SUPERVISION" });
   const { data: stats } = useQuery<QualityStats>({
     queryKey: ["stats-summary"],
     queryFn: () => apiFetch("/stats/summary/"),
@@ -30,7 +27,7 @@ export default function SupervisionPage() {
 
   const columns: Column<DossierListItem>[] = [
     {
-      key: "reference",
+      key: "event_timestamp",
       header: "Dossier",
       sort: (dossier) => dossier.event_timestamp,
       cell: (dossier) => (
@@ -59,7 +56,6 @@ export default function SupervisionPage() {
     {
       key: "first",
       header: "Premier examen",
-      sort: (dossier) => dossier.initial_decision?.decided_by_username ?? "",
       className: "min-w-0 max-w-52",
       cell: (dossier) => {
         const first = dossier.initial_decision;
@@ -107,9 +103,9 @@ export default function SupervisionPage() {
               columns={columns}
               rowKey={(dossier) => dossier.id}
               rowLabel={(dossier) => dossier.reference}
-              searchText={(dossier) =>
-                `${dossier.reference} ${dossier.display_plate} ${dossier.camera_code} ${dossier.initial_decision?.decided_by_username ?? ""}`
-              }
+              searchText={() => ""}
+              search={search}
+              paging={paging}
               searchPlaceholder="Plaque ou référence"
               noun={["dossier", "dossiers"]}
               emptyTitle="Rien à contrôler"

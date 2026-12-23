@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+from datetime import datetime
 from typing import Any, Iterator, Optional
 
 import boto3
@@ -20,7 +21,12 @@ def get_s3_client():
         aws_access_key_id=settings.MINIO_ROOT_USER,
         aws_secret_access_key=settings.MINIO_ROOT_PASSWORD,
         region_name=settings.MINIO_REGION,
-        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=5,
+            retries={"max_attempts": 2},
+        ),
     )
 
 
@@ -155,19 +161,37 @@ def verify_object_integrity(evidence_file) -> dict[str, Any]:
     return result
 
 
+def set_object_retention(bucket: str, key: str, until: datetime) -> None:
+    """
+    Move the end of the lock to `until`. The bypass flag only matters when it is brought forward
+    (a rejected dossier is kept for less time): the object stays locked until the new date.
+    """
+    get_s3_client().put_object_retention(
+        Bucket=bucket,
+        Key=key,
+        Retention={"Mode": "GOVERNANCE", "RetainUntilDate": until},
+        BypassGovernanceRetention=True,
+    )
+
+
 def delete_object_if_unlocked(bucket: str, key: str) -> bool:
     """
-    Attempt S3 delete on the actual object VersionId (without BypassGovernanceRetention)
-    so S3/MinIO Object Lock strictly blocks deletion of WORM-protected evidence versions.
+    Delete every version of an object, without BypassGovernanceRetention, so that Object Lock
+    strictly protects the evidence. True when nothing is left, even if it was already gone.
     """
     client = get_s3_client()
-    try:
-        head = client.head_object(Bucket=bucket, Key=key)
-        version_id = head.get("VersionId")
-        kwargs = {"Bucket": bucket, "Key": key}
-        if version_id:
-            kwargs["VersionId"] = version_id
-        client.delete_object(**kwargs)
-        return True
-    except ClientError:
-        return False
+    gone = True
+    pages = client.get_paginator("list_object_versions").paginate(Bucket=bucket, Prefix=key)
+    # Listed first: deleting while paging could skip versions.
+    versions = [
+        item["VersionId"]
+        for page in pages
+        for item in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]
+        if item["Key"] == key
+    ]
+    for version_id in versions:
+        try:
+            client.delete_object(Bucket=bucket, Key=key, VersionId=version_id)
+        except ClientError:
+            gone = False
+    return gone

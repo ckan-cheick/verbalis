@@ -6,14 +6,43 @@ import shutil
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import requests
 
 from logging_setup import setup_logging
+from pipeline.calibration import CalibrationRunner
 from pipeline.live_stream import LiveStreamManager
 from pipeline.processor import VisionPipeline, upload_and_submit_job_results
 from pipeline.storage import EvidenceUploader
+
+
+HEARTBEAT_SECONDS = 15.0
+
+
+@contextmanager
+def job_heartbeat(send, interval: float = HEARTBEAT_SECONDS):
+    """
+    Tell the API the job is alive, from its own thread: opening, encoding and uploading a
+    video report no progress, and a silent job is handed to another worker.
+    """
+    done = threading.Event()
+
+    def beat() -> None:
+        while not done.wait(interval):
+            try:
+                send()
+            except Exception:
+                pass
+
+    thread = threading.Thread(target=beat, name="job-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join(timeout=12)
 
 
 def run_daemon() -> None:
@@ -39,6 +68,7 @@ def run_daemon() -> None:
         inference_lock=inference_lock,
     )
     live_manager.start()
+    CalibrationRunner(pipeline.detector, inference_lock, api_base, worker_token).start()
 
     while True:
         try:
@@ -62,34 +92,37 @@ def run_daemon() -> None:
             try:
                 def progress_cb(**kw):
                     try:
-                        requests.patch(
+                        resp = requests.patch(
                             f"{api_base}/internal/jobs/{job_id}/progress/",
-                            json=kw,
+                            json={**kw, "attempt": job.get("attempt")},
                             headers=headers,
                             timeout=10,
                         )
                     except Exception:
-                        pass
+                        return
+                    if resp.status_code == 409:
+                        raise RuntimeError("Analyse reprise par une autre tentative.")
 
-                with inference_lock:
-                    analysis = pipeline.analyze_video(
-                        video_path=video_path,
-                        camera_code=job.get("camera_code", "CAM-BKO-01"),
-                        pre_event_seconds=float(job.get("pre_event_seconds", 2.5)),
-                        post_event_seconds=float(job.get("post_event_seconds", 2.5)),
-                        progress_cb=progress_cb,
-                        create_annotated_video=True,
-                        work_dir=tmp_dir,
-                        enabled_infractions=job.get("infraction_types") or ["NO_HELMET_MOTO"],
-                        roi_config=job.get("roi_config") or {},
+                with job_heartbeat(progress_cb):
+                    with inference_lock:
+                        analysis = pipeline.analyze_video(
+                            video_path=video_path,
+                            camera_code=job.get("camera_code", "CAM-BKO-01"),
+                            pre_event_seconds=float(job.get("pre_event_seconds", 2.5)),
+                            post_event_seconds=float(job.get("post_event_seconds", 2.5)),
+                            progress_cb=progress_cb,
+                            create_annotated_video=True,
+                            work_dir=tmp_dir,
+                            enabled_infractions=job.get("infraction_types") or ["NO_HELMET_MOTO"],
+                            roi_config=job.get("roi_config") or {},
+                        )
+                    created = upload_and_submit_job_results(
+                        job=job,
+                        analysis=analysis,
+                        uploader=uploader,
+                        api_base_url=api_base,
+                        worker_token=worker_token,
                     )
-                created = upload_and_submit_job_results(
-                    job=job,
-                    analysis=analysis,
-                    uploader=uploader,
-                    api_base_url=api_base,
-                    worker_token=worker_token,
-                )
                 logger.info(
                     f"Completed job {job_id}: motos={analysis['motorcycles_tracked']}, dossiers={len(created)}",
                     extra={
@@ -103,7 +136,11 @@ def run_daemon() -> None:
                 try:
                     requests.patch(
                         f"{api_base}/internal/jobs/{job_id}/progress/",
-                        json={"status": "FAILED", "error_message": str(exc)},
+                        json={
+                            "status": "FAILED",
+                            "error_message": str(exc),
+                            "attempt": job.get("attempt"),
+                        },
                         headers=headers,
                         timeout=10,
                     )

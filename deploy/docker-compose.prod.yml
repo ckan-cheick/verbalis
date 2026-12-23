@@ -30,6 +30,28 @@ services:
              python manage.py init_reference &&
              gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 8 --timeout 120"
 
+  # Une fois par jour : verrous alignés sur les décisions, preuves et vidéos expirées supprimées.
+  retention:
+    image: siraba-api:latest
+    container_name: sr-retention
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.prod
+    environment:
+      DJANGO_DEBUG: "False"
+      DEMO_MODE: "false"
+    depends_on:
+      - api
+      - minio
+    volumes:
+      - ./data:/data
+    command: >
+      sh -c "while true; do
+               until python manage.py purge_expired_evidence; do sleep 60; done;
+               sleep 86400;
+             done"
+
   worker:
     env_file: !override
       - .env.prod

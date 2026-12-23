@@ -7,9 +7,12 @@ from django.contrib.gis.geos import Point
 from django.core import signing
 from rest_framework import serializers
 
+from .ai_status import TO_TRAIN, codes_to_train
 from .models import AdminDivision, Camera, InfractionType, Region, Site, Zone
 
 BLOCKED_STREAM_HOSTS = {"minio", "postgres", "sr-minio", "sr-postgres", "169.254.169.254", "metadata.google.internal"}
+# FORWARD / BACKWARD: side of the stop line the vehicles drive to, whatever its angle.
+CROSSING_DIRECTIONS = ("ANY", "TOP_TO_BOTTOM", "BOTTOM_TO_TOP", "FORWARD", "BACKWARD")
 ALLOWED_STREAM_SCHEMES = {"rtsp", "rtsps", "http", "https", "loop"}
 
 
@@ -27,7 +30,20 @@ class ZoneSerializer(serializers.ModelSerializer):
         return [[float(lon), float(lat)] for lon, lat in obj.area.coords[0]]
 
 
+class PipelineStatusField(serializers.CharField):
+    """The catalogue's status, except for detections whose model is not proven yet."""
+
+    def __init__(self, **kwargs):
+        super().__init__(source="*", read_only=True, **kwargs)
+
+    def to_representation(self, infraction):
+        active = infraction.pipeline_status == InfractionType.PipelineStatus.ACTIVE_MVP
+        return TO_TRAIN if active and infraction.code in codes_to_train() else infraction.pipeline_status
+
+
 class InfractionTypeMiniSerializer(serializers.ModelSerializer):
+    pipeline_status = PipelineStatusField()
+
     class Meta:
         model = InfractionType
         fields = ["id", "code", "short_label", "pipeline_status"]
@@ -35,7 +51,7 @@ class InfractionTypeMiniSerializer(serializers.ModelSerializer):
 
 class InfractionTypeSerializer(serializers.ModelSerializer):
     category_group_display = serializers.CharField(source="get_category_group_display", read_only=True)
-    pipeline_status_display = serializers.CharField(source="get_pipeline_status_display", read_only=True)
+    pipeline_status = PipelineStatusField()
     cameras_count = serializers.IntegerField(read_only=True)
     dossiers_count = serializers.IntegerField(read_only=True)
 
@@ -50,9 +66,9 @@ class InfractionTypeSerializer(serializers.ModelSerializer):
             "category_group_display",
             "target_vehicles",
             "legal_reference",
+            "fine_amount_fcfa",
             "required_evidence_kinds",
             "pipeline_status",
-            "pipeline_status_display",
             "requires_roi",
             "default_supervision_threshold",
             "is_active",
@@ -73,6 +89,7 @@ class InfractionTypeUpdateSerializer(serializers.ModelSerializer):
             "short_label",
             "target_vehicles",
             "legal_reference",
+            "fine_amount_fcfa",
             "default_supervision_threshold",
         ]
 
@@ -226,9 +243,9 @@ class CameraSerializer(serializers.ModelSerializer):
                     "stop_line doit contenir 2 points normalisés [[x1, y1], [x2, y2]] entre 0 et 1."
                 )
         direction = value.get("crossing_direction")
-        if direction is not None and direction not in ("ANY", "TOP_TO_BOTTOM", "BOTTOM_TO_TOP"):
+        if direction is not None and direction not in CROSSING_DIRECTIONS:
             raise serializers.ValidationError(
-                "crossing_direction doit valoir ANY, TOP_TO_BOTTOM ou BOTTOM_TO_TOP."
+                f"crossing_direction doit valoir {', '.join(CROSSING_DIRECTIONS)}."
             )
         return value
 

@@ -32,7 +32,7 @@ export default function CameraDetailPage() {
 
   const dossiersQuery = useQuery<{ count: number; results: DossierListItem[] }, Error>({
     queryKey: ["dossiers", "camera", id],
-    queryFn: () => apiFetch(`/dossiers/?camera=${encodeURIComponent(id)}`),
+    queryFn: () => apiFetch(`/dossiers/?page_size=10&camera=${encodeURIComponent(id)}`),
     refetchInterval: camera?.live_monitoring_enabled ? 5000 : 15_000,
     enabled: Boolean(id),
   });
@@ -88,7 +88,7 @@ export default function CameraDetailPage() {
     value: String(item.id),
     label: `${item.code} — ${item.name}`,
   }));
-  const recentDossiers = (dossiersQuery.data?.results ?? []).slice(0, 10);
+  const recentDossiers = dossiersQuery.data?.results ?? [];
 
   return (
     <>

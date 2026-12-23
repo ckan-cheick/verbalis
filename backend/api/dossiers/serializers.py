@@ -172,6 +172,7 @@ class DossierListSerializer(serializers.ModelSerializer):
             "document_check_message",
             "document_alerts",
             "expires_at",
+            "evidence_purged_at",
             "created_at",
         ]
 
@@ -202,6 +203,8 @@ class DossierListSerializer(serializers.ModelSerializer):
         return obj.infraction_type.short_label if obj.infraction_type else obj.get_category_display()
 
     def _find_evidence_url(self, obj, kind: str):
+        if obj.evidence_purged_at:
+            return None
         request = self.context.get("request")
         for ev in obj.evidence_files.all():
             if ev.kind == kind:
@@ -277,11 +280,13 @@ class DossierListSerializer(serializers.ModelSerializer):
 class DossierDetailSerializer(DossierListSerializer):
     camera_detail = CameraSerializer(source="camera", read_only=True)
     matched_vehicle_detail = SyntheticVehicleSerializer(source="matched_vehicle", read_only=True)
-    evidence_files = EvidenceFileSerializer(many=True, read_only=True)
+    evidence_files = serializers.SerializerMethodField()
     decisions = DecisionSerializer(many=True, read_only=True)
     audit_history = serializers.SerializerMethodField()
     video_source_filename = serializers.CharField(source="video_job.source_filename", read_only=True)
     reason_choices = serializers.SerializerMethodField()
+    citation = serializers.SerializerMethodField()
+    citation_blocker = serializers.SerializerMethodField()
 
     class Meta(DossierListSerializer.Meta):
         fields = DossierListSerializer.Meta.fields + [
@@ -301,8 +306,39 @@ class DossierDetailSerializer(DossierListSerializer):
             "decisions",
             "audit_history",
             "reason_choices",
+            "citation",
+            "citation_blocker",
             "updated_at",
         ]
+
+    def get_citation(self, obj):
+        citation = getattr(obj, "citation", None)
+        if citation is None:
+            return None
+        return {
+            "number": citation.number,
+            "issued_at": citation.issued_at,
+            "amount_fcfa": citation.amount_fcfa,
+            "recipient_name": citation.recipient_name,
+            "sent_at": citation.sent_at,
+            "sent_to": citation.sent_to,
+            "send_error": citation.send_error,
+            "pdf_url": None
+            if obj.evidence_purged_at
+            else make_signed_evidence_url(self.context.get("request"), str(citation.document_id)),
+        }
+
+    def get_citation_blocker(self, obj):
+        from .citations import citation_blocker
+
+        if obj.status != Dossier.Status.VALIDATED or getattr(obj, "citation", None):
+            return None
+        return citation_blocker(obj)
+
+    def get_evidence_files(self, obj):
+        # The rows keep the fingerprints; the files themselves no longer exist after the purge.
+        files = [] if obj.evidence_purged_at else obj.evidence_files.all()
+        return EvidenceFileSerializer(files, many=True, context=self.context).data
 
     def get_audit_history(self, obj):
         logs = self.context.get("audit_logs", [])

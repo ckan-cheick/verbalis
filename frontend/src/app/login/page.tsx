@@ -109,122 +109,154 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <div className="mali-flag-bar h-[3px] shrink-0" />
-      <div className="absolute top-3 right-4 z-10">
-        <ThemeToggle />
-      </div>
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-        <div className="w-full max-w-sm">
-          <span className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <FileSearch className="size-5" />
-          </span>
-          <h1 className="mt-5 text-xl font-semibold tracking-tight">
-            {step === "credentials" ? "Surveillance Mali" : "Code de vérification"}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {step === "credentials"
-              ? "Connectez-vous pour examiner les dossiers."
-              : `Saisissez le code à 6 chiffres de votre application pour ${pendingUser?.username}.`}
-          </p>
+      <div className="grid min-h-0 flex-1 overflow-hidden md:grid-cols-2">
+        <aside className="relative hidden h-full min-h-0 overflow-hidden bg-slate-950 md:block">
+          <img
+            src="/images/auth-hero.jpg"
+            alt="Carrefour urbain à Bamako au crépuscule"
+            className="h-full w-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-slate-950/15"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-8 text-white lg:p-10">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                <FileSearch className="size-[18px]" />
+              </span>
+              <span className="text-sm font-semibold tracking-tight text-white/95">
+                Surveillance Mali
+              </span>
+            </div>
+            <div className="max-w-md space-y-1.5">
+              <p className="text-xl leading-snug font-semibold tracking-tight lg:text-2xl">
+                L&apos;IA signale, l&apos;agent décide.
+              </p>
+              <p className="text-sm leading-relaxed text-white/75">
+                Plateforme de surveillance routière assistée avec validation humaine obligatoire et traçabilité cryptographique.
+              </p>
+            </div>
+          </div>
+        </aside>
 
-          {error ? (
-            <Notice tone="danger" className="mt-5">
-              {error}
-            </Notice>
-          ) : null}
+        <main className="relative flex h-full min-h-0 flex-col items-center justify-center overflow-y-auto px-6 py-6 sm:px-10">
+          <div className="absolute top-4 right-4 z-10">
+            <ThemeToggle />
+          </div>
+          <div className="w-full max-w-sm">
+            <span className="mb-4 grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground md:hidden">
+              <FileSearch className="size-5" />
+            </span>
+            <h1 className="text-xl font-semibold tracking-tight">
+              {step === "credentials" ? "Surveillance Mali" : "Code de vérification"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {step === "credentials"
+                ? "Connectez-vous pour examiner les dossiers."
+                : `Saisissez le code à 6 chiffres de votre application pour ${pendingUser?.username}.`}
+            </p>
 
-          {step === "credentials" ? (
-            <form onSubmit={(event) => event.preventDefault()} className="mt-6 grid gap-4">
-              <TextField name="username" label="Identifiant" value={username} onChange={setUsername} autoComplete="username" spellCheck={false} required plain />
-              <TextField name="password" label="Mot de passe" type="password" value={password} onChange={setPassword} autoComplete="current-password" required plain />
-              <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" pendingAnnouncement="Vérification en cours" onClick={submit(handleLoginSubmit)}>
-                Continuer
-              </Button>
-            </form>
-          ) : (
-            <form onSubmit={(event) => event.preventDefault()} className="mt-6 grid gap-5">
-              {qrUrl ? (
-                <div className="flex items-center gap-4 rounded-lg border p-3">
-                  <img src={qrUrl} alt="QR code à scanner" className="size-28 shrink-0" />
-                  <p className="text-[13px] text-muted-foreground">
-                    Première connexion : scannez ce code avec Google Authenticator ou FreeOTP.
-                  </p>
-                </div>
-              ) : null}
+            {error ? (
+              <Notice tone="danger" className="mt-4">
+                {error}
+              </Notice>
+            ) : null}
 
-              <Field name="totp_code">
-                <FieldLabel>Code à 6 chiffres</FieldLabel>
-                <OTPInput maxLength={6} value={totpCode} onValueChange={setTotpCode} autoFocus required>
-                  <OTPInputGroup>
-                    <OTPInputSlot index={0} />
-                    <OTPInputSlot index={1} />
-                    <OTPInputSlot index={2} />
-                  </OTPInputGroup>
-                  <OTPInputSeparator />
-                  <OTPInputGroup>
-                    <OTPInputSlot index={3} />
-                    <OTPInputSlot index={4} />
-                    <OTPInputSlot index={5} />
-                  </OTPInputGroup>
-                </OTPInput>
-              </Field>
+            {step === "credentials" ? (
+              <form onSubmit={(event) => event.preventDefault()} className="mt-5 grid gap-3.5">
+                <TextField name="username" label="Identifiant" value={username} onChange={setUsername} autoComplete="username" spellCheck={false} required plain />
+                <TextField name="password" label="Mot de passe" type="password" value={password} onChange={setPassword} autoComplete="current-password" required plain />
+                <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" pendingAnnouncement="Vérification en cours" onClick={submit(handleLoginSubmit)}>
+                  Continuer
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={(event) => event.preventDefault()} className="mt-5 grid gap-4">
+                {qrUrl ? (
+                  <div className="flex items-center gap-4 rounded-lg border p-3">
+                    <img src={qrUrl} alt="QR code à scanner" className="size-24 shrink-0" />
+                    <p className="text-[13px] text-muted-foreground">
+                      Première connexion : scannez ce code avec Google Authenticator ou FreeOTP.
+                    </p>
+                  </div>
+                ) : null}
 
-              {DEMO_MODE && liveHint ? (
-                <div className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 text-[13px]">
-                  <span>
-                    Code de démonstration <span className="font-semibold tabular-nums">{liveHint.code}</span>
-                    <span className="text-muted-foreground tabular-nums">, encore {liveHint.secondsRemaining} s</span>
-                  </span>
-                  <Button size="sm" onClick={() => setTotpCode(liveHint.code)}>
-                    Remplir
+                <Field name="totp_code">
+                  <FieldLabel>Code à 6 chiffres</FieldLabel>
+                  <OTPInput maxLength={6} value={totpCode} onValueChange={setTotpCode} autoFocus required>
+                    <OTPInputGroup>
+                      <OTPInputSlot index={0} />
+                      <OTPInputSlot index={1} />
+                      <OTPInputSlot index={2} />
+                    </OTPInputGroup>
+                    <OTPInputSeparator />
+                    <OTPInputGroup>
+                      <OTPInputSlot index={3} />
+                      <OTPInputSlot index={4} />
+                      <OTPInputSlot index={5} />
+                    </OTPInputGroup>
+                  </OTPInput>
+                </Field>
+
+                {DEMO_MODE && liveHint ? (
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 text-[13px]">
+                    <span>
+                      Code de démonstration <span className="font-semibold tabular-nums">{liveHint.code}</span>
+                      <span className="text-muted-foreground tabular-nums">, encore {liveHint.secondsRemaining} s</span>
+                    </span>
+                    <Button size="sm" onClick={() => setTotpCode(liveHint.code)}>
+                      Remplir
+                    </Button>
+                  </div>
+                ) : null}
+
+                <div className="flex gap-2">
+                  <Button
+                    size="lg"
+                    onClick={() => {
+                      setStep("credentials");
+                      setTotpCode("");
+                      setError("");
+                    }}
+                  >
+                    Retour
+                  </Button>
+                  <Button type="submit" variant="primary" size="lg" className="flex-1" disabled={totpCode.length !== 6} pendingAnnouncement="Vérification en cours" onClick={submit(handleTotpSubmit)}>
+                    Se connecter
                   </Button>
                 </div>
-              ) : null}
+              </form>
+            )}
 
-              <div className="flex gap-2">
-                <Button
-                  size="lg"
-                  onClick={() => {
-                    setStep("credentials");
-                    setTotpCode("");
-                    setError("");
-                  }}
-                >
-                  Retour
-                </Button>
-                <Button type="submit" variant="primary" size="lg" className="flex-1" disabled={totpCode.length !== 6} pendingAnnouncement="Vérification en cours" onClick={submit(handleTotpSubmit)}>
-                  Se connecter
-                </Button>
-              </div>
-            </form>
-          )}
+            {DEMO_MODE && step === "credentials" ? (
+              <section className="mt-6 border-t pt-4">
+                <h2 className="mb-2 text-[13px] font-medium">Comptes de démonstration</h2>
+                <ul className="divide-y rounded-lg border text-[13px]">
+                  {DEMO_ACCOUNTS.map((account) => (
+                    <li key={account.username}>
+                      <button
+                        type="button"
+                        onClick={() => fillDemo(account)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                      >
+                        <span className="font-medium">{account.username}</span>
+                        <span className="text-muted-foreground">{account.label}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
-          {DEMO_MODE && step === "credentials" ? (
-            <section className="mt-8 border-t pt-5">
-              <h2 className="mb-2 text-[13px] font-medium">Comptes de démonstration</h2>
-              <ul className="divide-y rounded-lg border text-[13px]">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <li key={account.username}>
-                    <button
-                      type="button"
-                      onClick={() => fillDemo(account)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    >
-                      <span className="font-medium">{account.username}</span>
-                      <span className="text-muted-foreground">{account.label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          <p className="mt-8 text-xs text-muted-foreground">
-            Version d&apos;essai, données fictives uniquement. L&apos;IA signale, l&apos;agent décide : aucune sanction automatique.
-          </p>
-        </div>
-      </main>
+            <p className="mt-5 text-xs text-muted-foreground">
+              Version d&apos;essai, données fictives uniquement. L&apos;IA signale, l&apos;agent décide : aucune sanction automatique.
+            </p>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

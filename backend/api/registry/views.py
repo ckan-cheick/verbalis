@@ -32,7 +32,7 @@ def _vehicle_snapshot(vehicle: SyntheticVehicle) -> dict:
     data.pop("id")
     data.pop("documents", None)
     data.pop("compliance_summary", None)
-    for field in ("full_name", "address", "commune", "phone_synthetic"):
+    for field in ("full_name", "address", "commune", "phone_synthetic", "email"):
         data[f"owner_{field}"] = owner[field]
     return data
 

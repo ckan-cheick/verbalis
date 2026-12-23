@@ -70,8 +70,8 @@ export default function VideoWallPage() {
   const anyLive = cameras.some((cam) => cam.live_monitoring_enabled);
 
   const dossiersQuery = useQuery<{ results: DossierListItem[] }, Error>({
-    queryKey: ["dossiers"],
-    queryFn: () => apiFetch("/dossiers/"),
+    queryKey: ["dossiers", "latest"],
+    queryFn: () => apiFetch("/dossiers/?page_size=8"),
     refetchInterval: anyLive ? 5000 : 15_000,
   });
 
@@ -320,7 +320,7 @@ export default function VideoWallPage() {
 
   const onlineCount = cameras.filter((cam) => cam.stream_status === "ONLINE").length;
   const enabledCount = cameras.filter((cam) => cam.live_monitoring_enabled).length;
-  const latestDossiers = (dossiersQuery.data?.results ?? []).slice(0, 8);
+  const latestDossiers = dossiersQuery.data?.results ?? [];
   const regionOptions = (regions.data?.geojson.features ?? []).map(({ properties }) => ({
     value: properties.pcode,
     label: properties.name,

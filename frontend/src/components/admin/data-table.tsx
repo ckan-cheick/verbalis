@@ -27,6 +27,18 @@ export interface RowAction {
   onSelect: () => void;
 }
 
+export interface ServerPaging {
+  /** From 1. */
+  page: number;
+  pageSize: number;
+  /** How many rows match, over all the pages. */
+  count: number;
+  onPageChange: (page: number) => void;
+  /** The key of a sortable column. */
+  sort: { key: string; desc: boolean } | null;
+  onSortChange: (sort: { key: string; desc: boolean } | null) => void;
+}
+
 interface DataTableProps<T> {
   rows: T[] | undefined;
   error: Error | null;
@@ -39,6 +51,8 @@ interface DataTableProps<T> {
   searchPlaceholder: string;
   /** Hands the search to the server: the rows given are then already the matching ones. */
   search?: { value: string; onChange: (value: string) => void };
+  /** Hands paging and sorting to the server too: the rows given are then one page, in order. */
+  paging?: ServerPaging;
   /** What a row is called, singular then plural. */
   noun?: [string, string];
   /** How many rows exist when the server sent only the first ones. */
@@ -70,6 +84,7 @@ export function DataTable<T>({
   searchText,
   searchPlaceholder,
   search,
+  paging,
   noun = ["fiche", "fiches"],
   total,
   filters,
@@ -83,8 +98,13 @@ export function DataTable<T>({
   const [ownQuery, setOwnQuery] = useState("");
   const query = search ? search.value : ownQuery;
   const setQuery = search ? search.onChange : setOwnQuery;
-  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
-  const [page, setPage] = useState(0);
+  const [ownSort, setOwnSort] = useState<{ key: string; desc: boolean } | null>(null);
+  const [ownPage, setOwnPage] = useState(0);
+  const sort = paging ? paging.sort : ownSort;
+  const setSort = paging ? paging.onSortChange : setOwnSort;
+  const setPage = paging ? (next: number) => paging.onPageChange(next + 1) : setOwnPage;
+  const sortKey = paging ? undefined : ownSort?.key;
+  const sortDesc = ownSort?.desc;
 
   const visible = useMemo(() => {
     const words = search ? [] : fold(query).split(/\s+/).filter(Boolean);
@@ -92,7 +112,7 @@ export function DataTable<T>({
       const text = fold(searchText(row));
       return words.every((word) => text.includes(word));
     });
-    const by = columns.find((column) => column.key === sort?.key)?.sort;
+    const by = columns.find((column) => column.key === sortKey)?.sort;
     if (!by) return found;
     return [...found].sort((a, b) => {
       const x = by(a);
@@ -101,20 +121,20 @@ export function DataTable<T>({
         typeof x === "number" && typeof y === "number"
           ? x - y
           : String(x).localeCompare(String(y), "fr", { numeric: true });
-      return sort?.desc ? -order : order;
+      return sortDesc ? -order : order;
     });
-  }, [rows, query, sort, columns, searchText, search]);
+  }, [rows, query, sortKey, sortDesc, columns, searchText, search]);
 
-  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
-  const current = Math.min(page, pageCount - 1);
-  const shown = visible.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const pageSize = paging?.pageSize ?? PAGE_SIZE;
+  const count = paging?.count ?? visible.length;
+  const pageCount = Math.max(1, Math.ceil(count / pageSize));
+  const current = Math.min(paging ? paging.page - 1 : ownPage, pageCount - 1);
+  const shown = paging ? visible : visible.slice(current * pageSize, (current + 1) * pageSize);
   const narrowed = query.trim() !== "" || filtered;
 
   function toggleSort(key: string) {
     setPage(0);
-    setSort((previous) =>
-      previous?.key !== key ? { key, desc: false } : previous.desc ? null : { key, desc: true }
-    );
+    setSort(sort?.key !== key ? { key, desc: false } : sort.desc ? null : { key, desc: true });
   }
 
   return (
@@ -267,10 +287,10 @@ export function DataTable<T>({
       {rows && visible.length > 0 ? (
         <div className="mt-3 flex min-h-8 items-center justify-between gap-3 text-[13px] text-muted-foreground">
           <p aria-live="polite" className="tabular-nums">
-            {visible.length > PAGE_SIZE
-              ? `${current * PAGE_SIZE + 1} à ${current * PAGE_SIZE + shown.length} sur ${visible.length}`
-              : `${visible.length} ${noun[visible.length > 1 ? 1 : 0]}`}
-            {total !== undefined && total > visible.length ? ` (les plus récentes, ${total} au total)` : null}
+            {count > pageSize
+              ? `${current * pageSize + 1} à ${current * pageSize + shown.length} sur ${count}`
+              : `${count} ${noun[count > 1 ? 1 : 0]}`}
+            {total !== undefined && total > count ? ` (les plus récentes, ${total} au total)` : null}
           </p>
           {pageCount > 1 ? (
             <div className="flex gap-1.5">

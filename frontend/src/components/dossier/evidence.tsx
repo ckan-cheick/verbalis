@@ -9,7 +9,7 @@ import { Button } from "@/components/keyframery/button";
 import { toast } from "@/components/keyframery/toast";
 import { send } from "@/lib/admin";
 import { DossierDetail, IntegrityResult } from "@/lib/api";
-import { formatBytes, shortenHash } from "@/lib/utils";
+import { formatBytes, formatDate, shortenHash } from "@/lib/utils";
 
 export function Evidence({ dossier }: { dossier: DossierDetail }) {
   const queryClient = useQueryClient();
@@ -22,6 +22,15 @@ export function Evidence({ dossier }: { dossier: DossierDetail }) {
     } catch (error) {
       toast.error("Vérification impossible", { description: error instanceof Error ? error.message : undefined });
     }
+  }
+
+  if (dossier.evidence_purged_at) {
+    return (
+      <Notice>
+        Les images et la vidéo ont été supprimées le {formatDate(dossier.evidence_purged_at)}, à la fin de leur durée de
+        conservation.
+      </Notice>
+    );
   }
 
   return (
