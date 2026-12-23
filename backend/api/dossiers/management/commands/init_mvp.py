@@ -8,10 +8,8 @@ from django.contrib.gis.geos import Point, Polygon
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
-from accounts.rbac import ensure_rbac_catalog
 from audit.services import record_audit
 from cameras.models import AdminDivision, Camera, InfractionType, Region, Site, Zone
-from dossiers.minio_client import ensure_worm_bucket
 from dossiers.models import Dossier
 from registry.models import SyntheticOwner, SyntheticVehicle, VehicleDocument, normalize_plate
 
@@ -78,105 +76,6 @@ DEMO_ZONES = [
         "city": "Bamako",
         "description": "Rive droite sud, accès ponts (données de démonstration).",
         "poly": Polygon(((-8.03, 12.57), (-7.97, 12.57), (-7.97, 12.62), (-8.03, 12.62), (-8.03, 12.57)), srid=4326),
-    },
-]
-
-INFRACTION_CATALOG = [
-    {
-        "code": "NO_HELMET_MOTO",
-        "label": "Absence de casque sur moto",
-        "short_label": "Casque moto",
-        "category_group": InfractionType.CategoryGroup.SECURITE_USAGER,
-        "target_vehicles": "Motos & deux-roues",
-        "legal_reference": "Code de la route du Mali (port obligatoire du casque)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "RIDER_CROP", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.ACTIVE_MVP,
-        "requires_roi": False,
-        "default_supervision_threshold": 0.75,
-    },
-    {
-        "code": "RED_LIGHT",
-        "label": "Franchissement de feu tricolore au rouge",
-        "short_label": "Feu rouge",
-        "category_group": InfractionType.CategoryGroup.SIGNALISATION,
-        "target_vehicles": "Tous véhicules",
-        "legal_reference": "Code de la route du Mali (respect des feux tricolores)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.ACTIVE_MVP,
-        "requires_roi": True,
-        "default_supervision_threshold": 0.80,
-    },
-    {
-        "code": "NO_SEATBELT",
-        "label": "Non-port de la ceinture de sécurité",
-        "short_label": "Ceinture",
-        "category_group": InfractionType.CategoryGroup.SECURITE_USAGER,
-        "target_vehicles": "Voitures & utilitaires",
-        "legal_reference": "Code de la route du Mali (port obligatoire de la ceinture)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "RIDER_CROP", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.ACTIVE_MVP,
-        "requires_roi": False,
-        "default_supervision_threshold": 0.80,
-    },
-    {
-        "code": "PHONE_DRIVING",
-        "label": "Usage du téléphone tenu en main au volant",
-        "short_label": "Téléphone",
-        "category_group": InfractionType.CategoryGroup.SECURITE_USAGER,
-        "target_vehicles": "Voitures & utilitaires",
-        "legal_reference": "Code de la route du Mali (interdiction du téléphone au volant)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "RIDER_CROP", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.ACTIVE_MVP,
-        "requires_roi": False,
-        "default_supervision_threshold": 0.82,
-    },
-    {
-        "code": "STOP_LINE",
-        "label": "Franchissement de la ligne d'effet / stop",
-        "short_label": "Ligne d'effet",
-        "category_group": InfractionType.CategoryGroup.SIGNALISATION,
-        "target_vehicles": "Tous véhicules",
-        "legal_reference": "Code de la route du Mali (marquage au sol et arrêt obligatoire)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.SCHEMA_READY,
-        "requires_roi": True,
-        "default_supervision_threshold": 0.78,
-    },
-    {
-        "code": "WRONG_WAY",
-        "label": "Circulation à contresens / sens interdit",
-        "short_label": "Sens interdit",
-        "category_group": InfractionType.CategoryGroup.CIRCULATION,
-        "target_vehicles": "Tous véhicules",
-        "legal_reference": "Code de la route du Mali (sens de circulation)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.SCHEMA_READY,
-        "requires_roi": True,
-        "default_supervision_threshold": 0.78,
-    },
-    {
-        "code": "FORBIDDEN_PARKING",
-        "label": "Arrêt ou stationnement interdit / gênant",
-        "short_label": "Stationnement",
-        "category_group": InfractionType.CategoryGroup.CIRCULATION,
-        "target_vehicles": "Tous véhicules",
-        "legal_reference": "Code de la route du Mali (stationnement réglementé)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.SCHEMA_READY,
-        "requires_roi": True,
-        "default_supervision_threshold": 0.75,
-    },
-    {
-        "code": "EXCESS_SPEED",
-        "label": "Excès de vitesse constaté par cinémomètre",
-        "short_label": "Vitesse",
-        "category_group": InfractionType.CategoryGroup.VITESSE,
-        "target_vehicles": "Tous véhicules",
-        "legal_reference": "Code de la route du Mali (limitations de vitesse)",
-        "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.SCHEMA_READY,
-        "requires_roi": False,
-        "default_supervision_threshold": 0.85,
     },
 ]
 
@@ -335,23 +234,13 @@ class Command(BaseCommand):
     help = "Initialisation idempotente du MVP (PostGIS, GeoJSON Mali, multi-infractions, MinIO WORM, comptes démo)."
 
     def handle(self, *args, **options):
-        # 1. MinIO WORM bucket
-        try:
-            res = ensure_worm_bucket()
-            self.stdout.write(self.style.SUCCESS(f"MinIO WORM OK: {res}"))
-        except Exception as exc:
-            self.stdout.write(self.style.WARNING(f"MinIO init warning: {exc}"))
+        # 1. Données de référence, communes à la démo et à la production
+        call_command("init_reference", stdout=self.stdout)
+        if not settings.DEMO_MODE:
+            self.stdout.write(self.style.WARNING("DEMO_MODE=false : aucun compte ni donnée de démonstration créé."))
+            return
 
-        # 2. Import Mali GeoJSON & Excel administrative hierarchy if needed
-        geo_dir = Path(settings.DATA_DIR) / "geo"
-        if not geo_dir.exists():
-            geo_dir = Path("/data/geo")
-        if (geo_dir / "mali_regions_20.geojson").exists() and (
-            Region.objects.count() < 20 or AdminDivision.objects.count() == 0
-        ):
-            call_command("import_mali_geo")
-
-        # 3. Legacy Zones (kept for backward compatibility)
+        # 2. Legacy Zones (kept for backward compatibility)
         zones_map = {}
         for z in DEMO_ZONES:
             zone, _ = Zone.objects.get_or_create(
@@ -365,35 +254,9 @@ class Command(BaseCommand):
             )
             zones_map[z["code"]] = zone
 
-        # 4. National Multi-Infraction Catalog
-        inf_map = {}
-        for item in INFRACTION_CATALOG:
-            inf_obj, created = InfractionType.objects.get_or_create(
-                code=item["code"],
-                defaults={
-                    "label": item["label"],
-                    "short_label": item["short_label"],
-                    "category_group": item["category_group"],
-                    "target_vehicles": item["target_vehicles"],
-                    "legal_reference": item["legal_reference"],
-                    "required_evidence_kinds": item["required_evidence_kinds"],
-                    "pipeline_status": item["pipeline_status"],
-                    "requires_roi": item["requires_roi"],
-                    "default_supervision_threshold": item["default_supervision_threshold"],
-                    "is_active": True,
-                },
-            )
-            if (
-                not created
-                and item["pipeline_status"] == InfractionType.PipelineStatus.ACTIVE_MVP
-                and inf_obj.pipeline_status == InfractionType.PipelineStatus.SCHEMA_READY
-            ):
-                inf_obj.pipeline_status = InfractionType.PipelineStatus.ACTIVE_MVP
-                inf_obj.save(update_fields=["pipeline_status"])
-            inf_map[item["code"]] = inf_obj
-        self.stdout.write(self.style.SUCCESS(f"Catalogue infractions OK: {len(inf_map)} types structurés."))
+        inf_map = {inf.code: inf for inf in InfractionType.objects.all()}
 
-        # 5. Operational Sites linked to Mali Regions & AdminDivisions
+        # 3. Operational Sites linked to Mali Regions & AdminDivisions
         regions_by_pcode = {r.pcode: r for r in Region.objects.all()}
         # Demo records are only created in an empty table: this command runs at every start,
         # and must neither undo an administrator's edits nor bring deleted records back.
@@ -419,7 +282,7 @@ class Command(BaseCommand):
                 },
             )
 
-        # 6. Cameras linked to Sites & InfractionTypes
+        # 4. Cameras linked to Sites & InfractionTypes
         seed_cameras = not Camera.objects.exists()
         for c in DEMO_CAMERAS if seed_cameras else []:
             zone = zones_map.get(c["zone_code"]) if c["zone_code"] else None
@@ -447,7 +310,7 @@ class Command(BaseCommand):
             )
         )
 
-        # 7. Backfill infraction_type on existing Dossiers
+        # 5. Backfill infraction_type on existing Dossiers
         backfilled = 0
         for d in Dossier.objects.filter(infraction_type__isnull=True):
             inf_obj = inf_map.get(d.category) or inf_map.get("NO_HELMET_MOTO")
@@ -458,7 +321,7 @@ class Command(BaseCommand):
         if backfilled:
             self.stdout.write(self.style.SUCCESS(f"Dossiers mis à jour avec InfractionType: {backfilled}"))
 
-        # 8. Synthetic Mali vehicles & owners
+        # 6. Synthetic Mali vehicles & owners
         plates_path = Path(settings.DATA_DIR) / "plates_fictives.json"
         if not plates_path.exists():
             plates_path = Path("/data/plates_fictives.json")
@@ -527,15 +390,7 @@ class Command(BaseCommand):
             )
         )
 
-        # 9. RBAC catalog & demo users (Argon2 hashed passwords + TOTP secrets)
-        rbac_info = ensure_rbac_catalog()
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"RBAC OK: {rbac_info['permissions_total']} permissions, "
-                f"{rbac_info['roles_created']} rôle(s) système créé(s), "
-                f"{rbac_info['users_linked']} compte(s) relié(s)."
-            )
-        )
+        # 7. Demo users (Argon2 hashed passwords + TOTP secrets)
         created_users = 0
         for u in DEMO_USERS:
             user = User.objects.filter(username=u["username"]).first()
@@ -570,7 +425,7 @@ class Command(BaseCommand):
             self.style.SUCCESS(f"Comptes démo OK ({len(DEMO_USERS)} prêts, {created_users} créés, hash Argon2).")
         )
 
-        # 10. Initial audit entry if empty
+        # 8. Initial audit entry if empty
         from audit.models import AuditLog
 
         if not AuditLog.objects.exists():

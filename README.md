@@ -75,7 +75,26 @@ docker compose logs -f worker
 
 ---
 
-## 5. Architecture & licences
+## 5. Déploiement en production (HTTPS)
+
+Sur le serveur, avec un nom de domaine qui pointe vers lui et les modèles ONNX présents dans `data/models/` :
+
+```bash
+# 1. Créer .env.prod, puis remplacer le domaine et chaque valeur REMPLACER_...
+cp deploy/.env.prod.example .env.prod
+
+# 2. Construire et démarrer (régions, infractions et rôles sont créés automatiquement)
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file .env.prod up -d --build
+
+# 3. Créer le premier administrateur (le QR code 2FA s'affiche à sa première connexion)
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file .env.prod exec api python manage.py createsuperuser
+```
+
+L'API refuse de démarrer si un secret est resté à sa valeur de démonstration. Aucun compte ni donnée fictive n'est créé, et les volumes (`siraba-prod_*`) sont distincts de ceux de la démo.
+
+---
+
+## 6. Architecture & licences
 
 - **Vision (`backend/worker/`)** : Python, OpenCV, ONNX Runtime CPU — **YOLOX-S** (Apache 2.0), **ByteTrack** (MIT), **ConvNeXt-Tiny HELMET** (CC-BY-4.0 / Apache 2.0), **YOLOv9-T License Plates** (MIT), **RapidOCR / PP-OCRv4** (Apache 2.0). Aucune dépendance AGPL-3.0 (pas d'Ultralytics, pas de PyTorch). Voir [MODEL_CARDS.md](MODEL_CARDS.md).
 - **Backend (`backend/api/`)** : Django 5 + DRF + GeoDjango (PostGIS), Argon2, 2FA TOTP, JWT, journal d'audit chaîné SHA-256 protégé par trigger PostgreSQL. Django est la **seule API**.

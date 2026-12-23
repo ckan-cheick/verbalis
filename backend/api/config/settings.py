@@ -3,6 +3,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 from corsheaders.defaults import default_headers
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -173,6 +174,26 @@ WORKER_API_TOKEN = os.environ.get("WORKER_API_TOKEN", "mvp-internal-worker-token
 # Demo mode
 DEMO_MODE = os.environ.get("DEMO_MODE", "true").lower() in ("1", "true", "yes")
 DEMO_SHOW_TOTP_HELPER = os.environ.get("DEMO_SHOW_TOTP_HELPER", "true").lower() in ("1", "true", "yes")
+
+# Outside debug, refuse to start on a demo secret (published in the repository) or an unfilled template value.
+if not DEBUG and not TESTING:
+    _secrets = {
+        "DJANGO_SECRET_KEY": SECRET_KEY,
+        "POSTGRES_PASSWORD": DATABASES["default"]["PASSWORD"],
+        "MINIO_ROOT_USER": MINIO_ROOT_USER,
+        "MINIO_ROOT_PASSWORD": MINIO_ROOT_PASSWORD,
+        "WORKER_API_TOKEN": WORKER_API_TOKEN,
+    }
+    _unsafe = [
+        name
+        for name, value in _secrets.items()
+        if not value or "mvp-" in value or "_mvp_" in value or value == "minioadmin" or value.startswith("REMPLACER")
+    ]
+    if _unsafe:
+        raise ImproperlyConfigured(
+            f"Secrets de démonstration ou non remplis en production : {', '.join(_unsafe)}. "
+            "Définissez-les dans .env.prod."
+        )
 
 # Privacy & retention durations (days)
 RETENTION_DAYS_DEFAULT = int(os.environ.get("RETENTION_DAYS_DEFAULT", "30"))

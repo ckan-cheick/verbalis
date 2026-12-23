@@ -12,7 +12,8 @@ import { Field, FieldLabel } from "@/components/keyframery/field";
 import { OTPInput, OTPInputGroup, OTPInputSeparator, OTPInputSlot } from "@/components/keyframery/otp-input";
 import { ThemeToggle } from "@/components/theme-provider";
 
-const DEMO_ACCOUNTS = [
+// Read directly from process.env so that a production build drops these accounts from the bundle.
+const DEMO_ACCOUNTS = (process.env.NEXT_PUBLIC_DEMO_MODE || "true") !== "true" ? [] : [
   { username: "agent1", password: "AgentMVP!2026", role: "AGENT", label: "Agent vérificateur", secret: "JBSWY3DPEHPK3PXP" },
   { username: "superviseur1", password: "SuperMVP!2026", role: "SUPERVISOR", label: "Superviseur (2e validation)", secret: "KRSXG5CTMVRXEZLU" },
   { username: "admin1", password: "AdminMVP!2026", role: "ADMIN", label: "Administrateur", secret: "MFRGGZDFMZTWQ2LK" },
@@ -27,8 +28,8 @@ const submit = (send: () => Promise<void>) => (event: { preventDefault: () => vo
 export default function LoginPage() {
   const router = useRouter();
   const [step, setStep] = useState<"credentials" | "totp">("credentials");
-  const [username, setUsername] = useState("agent1");
-  const [password, setPassword] = useState("AgentMVP!2026");
+  const [username, setUsername] = useState(DEMO_ACCOUNTS[0]?.username ?? "");
+  const [password, setPassword] = useState(DEMO_ACCOUNTS[0]?.password ?? "");
   const [challengeToken, setChallengeToken] = useState("");
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [demoSecret, setDemoSecret] = useState<string | null>(null);

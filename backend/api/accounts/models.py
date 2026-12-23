@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import pyotp
 from django.conf import settings
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager as BaseUserManager
 from django.db import models
 from django.utils import timezone
 
@@ -47,6 +47,13 @@ class Role(models.Model):
         return f"{self.name} ({self.code})"
 
 
+class UserManager(BaseUserManager):
+    def create_superuser(self, username, email=None, password=None, **extra_fields):
+        """`createsuperuser` opens the first administrator account of a new installation."""
+        extra_fields.setdefault("role", User.Role.ADMIN)
+        return super().create_superuser(username, email, password, **extra_fields)
+
+
 class User(AbstractUser):
     class Role(models.TextChoices):
         AGENT = "AGENT", "Agent vérificateur"
@@ -71,6 +78,8 @@ class User(AbstractUser):
     failed_login_attempts = models.PositiveSmallIntegerField(default=0)
     locked_until = models.DateTimeField(null=True, blank=True)
     last_login_ip = models.GenericIPAddressField(null=True, blank=True)
+
+    objects = UserManager()
 
     class Meta:
         verbose_name = "Utilisateur"

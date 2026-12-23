@@ -1,7 +1,12 @@
 # Surcharge Docker Compose pour un déploiement de production HTTPS (Caddy)
 # Usage :
 #   cp deploy/.env.prod.example .env.prod
+#   (remplacez chaque valeur REMPLACER_... : l'API refuse de démarrer sinon)
 #   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file .env.prod up -d --build
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file .env.prod exec api python manage.py createsuperuser
+#
+# --env-file ne sert qu'aux variables ${...} de ce fichier : api et worker doivent
+# aussi lire .env.prod, à la place du .env de démonstration.
 
 services:
   postgres:
@@ -12,6 +17,8 @@ services:
 
   api:
     ports: !reset []
+    env_file: !override
+      - .env.prod
     environment:
       DJANGO_DEBUG: "False"
       DEMO_MODE: "false"
@@ -20,7 +27,12 @@ services:
       LOGIN_LOCKOUT_MINUTES: "15"
     command: >
       sh -c "python manage.py migrate --noinput &&
+             python manage.py init_reference &&
              gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --threads 8 --timeout 120"
+
+  worker:
+    env_file: !override
+      - .env.prod
 
   web:
     ports: !reset []
@@ -46,6 +58,11 @@ services:
       - api
       - web
 
+# Volumes distincts de la démo : la production ne reprend ni ses comptes ni ses preuves.
 volumes:
+  pgdata:
+    name: siraba-prod_pgdata
+  miniodata:
+    name: siraba-prod_miniodata
   caddy_data:
   caddy_config:
