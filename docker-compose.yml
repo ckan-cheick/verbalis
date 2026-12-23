@@ -57,6 +57,28 @@ services:
              python manage.py init_mvp &&
              gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 8 --timeout 120"
 
+  # Télécharge et contrôle les modèles d'IA qui manquent, puis s'arrête.
+  models:
+    image: siraba-worker:latest
+    build:
+      context: ./backend/worker
+    container_name: sr-models
+    volumes:
+      - ./backend/worker:/app
+      - ./data:/data
+    command: ["python", "scripts/download_models.py"]
+
+  # Télécharge le fond de carte du Mali s'il manque, puis s'arrête.
+  map:
+    image: siraba-worker:latest
+    build:
+      context: ./backend/worker
+    container_name: sr-map
+    volumes:
+      - ./backend/worker:/app
+      - ./data:/data
+    command: ["python", "scripts/download_map.py"]
+
   worker:
     image: siraba-worker:latest
     build:
@@ -66,6 +88,8 @@ services:
     env_file:
       - .env
     depends_on:
+      models:
+        condition: service_completed_successfully
       api:
         condition: service_started
       minio:

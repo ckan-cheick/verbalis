@@ -1,0 +1,2 @@
+# Même contenu sur tous les PC : les scripts lancés dans Docker veulent des fins de ligne Linux.
+* text=auto eol=lf

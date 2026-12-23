@@ -386,7 +386,10 @@ def test_geolocate_site_auto_region_and_multi_infraction_camera():
 
 
 @pytest.mark.django_db
-def test_protomaps_pmtiles_range_endpoint():
+def test_protomaps_pmtiles_range_endpoint(settings, tmp_path):
+    settings.DATA_DIR = tmp_path
+    (tmp_path / "geo").mkdir()
+    (tmp_path / "geo" / "mali.pmtiles").write_bytes(b"PMTiles" + bytes(200))
     client = APIClient()
     r_head = client.head("/api/geo/basemap.pmtiles")
     assert r_head.status_code == 200

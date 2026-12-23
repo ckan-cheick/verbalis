@@ -11,6 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
+# Découpe le fond de carte du Mali (scripts/download_map.py)
+COPY --from=protomaps/go-pmtiles:v1.31.2 /go-pmtiles /usr/local/bin/pmtiles
+
 WORKDIR /app
 
 COPY requirements.txt /app/requirements.txt

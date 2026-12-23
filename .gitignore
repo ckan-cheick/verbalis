@@ -27,6 +27,7 @@ pnpm-debug.log*
 
 # Large binary assets & ephemeral runtime files
 data/models/*.onnx
+data/models/*.part
 data/geo/*.pmtiles
 data/live/
 data/videos/uploads/

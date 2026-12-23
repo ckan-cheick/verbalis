@@ -1,0 +1,56 @@
+# Installe Siraba comme sur un PC neuf (mêmes commandes que le README), puis lance tous les tests.
+name: Installation et tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: data/models/*.onnx
+          key: models-${{ hashFiles('backend/worker/scripts/download_models.py') }}
+
+      # Sans le service « map » : inutile de télécharger 200 Mo de carte à chaque essai.
+      - name: Installer et démarrer
+        run: |
+          cp .env.example .env
+          docker compose up -d --build api worker web
+
+      - name: Attendre que l'application réponde
+        run: |
+          for url in http://localhost:8000/api/health/ http://localhost:3000/login; do
+            curl --fail --silent --show-error --output /dev/null --retry 60 --retry-delay 3 --retry-all-errors "$url"
+          done
+
+      - name: Vérifier que les migrations sont à jour
+        run: test -z "$(git status --porcelain -- backend/api)"
+
+      - name: Tests de l'API
+        run: docker compose exec -T api pytest
+
+      - name: Tests du worker
+        run: docker compose exec -T worker python -m unittest discover -s tests -t .
+
+      - name: Analyser une vraie vidéo
+        run: |
+          docker compose exec -T worker python main.py --video /data/videos/01_bamako_sans_casque_nominal.mp4 | tee analyse.txt
+          grep -Eq '"infractions_detected": [1-9]' analyse.txt
+
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --tail 200

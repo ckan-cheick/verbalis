@@ -8,12 +8,20 @@ Plateforme de détection assistée par IA avec **validation humaine obligatoire*
 
 ## 1. Démarrage rapide
 
-Prérequis : Docker Desktop en cours d'exécution.
+Il faut [Docker Desktop](https://www.docker.com/products/docker-desktop/) (démarré), [Git](https://git-scm.com/), une connexion Internet et environ 10 Go libres.
 
 ```bash
-cd siraba
-docker compose up -d --no-build
+git clone https://github.com/Cheickne-Kanoute/siraba-surveillance.git
+cd siraba-surveillance
+cp .env.example .env
+docker compose up -d --build
 ```
+
+Le premier démarrage télécharge aussi les modèles d'IA (155 Mo, empreintes contrôlées) et le fond de carte du Mali (200 Mo) dans `data/`. Les démarrages suivants ne téléchargent rien : `docker compose up -d` suffit.
+
+Au tout premier démarrage, l'API met une à deux minutes à créer la base : si la connexion à l'application échoue, patientez un peu.
+
+Si la connexion coupe, relancez la même commande : les modèles reprennent là où ils se sont arrêtés. Pour suivre : `docker compose logs -f models map`.
 
 Services accessibles :
 | Service | URL | Rôle |
@@ -41,15 +49,15 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 ## 3. Tester le parcours complet
 
 1. Ouvrez **http://localhost:3000** et connectez-vous avec `agent1` + validation 2FA.
-2. Consultez la **File « À examiner »** : les dossiers créés par le worker ONNX sur les vidéos Bamako préchargées sont prêts à examiner.
+2. Après une installation neuve, la file **« À examiner »** est vide. Ouvrez **Vidéos et analyse → Nouvelle analyse**, puis cliquez sur **Analyser** à côté de « Bamako — Sans casque (jour nominal) », ou envoyez votre propre vidéo. Le dossier apparaît dans la file quand l'analyse est finie.
 3. Ouvrez un dossier :
    - Utilisez le lecteur vidéo (**Espace** lecture/pause, **← / →** image par image, vitesse `0.25× / 0.5× / 1×`).
    - Ouvrez l'onglet **Zoom plaque** (`1×` à `4×`, contraste, luminosité).
    - Cliquez sur **Valider** : si la plaque correspond exactement à un véhicule du registre, l'**avis de contravention** (PDF de deux pages, avec les photos) est créé, verrouillé avec les preuves et envoyé par e-mail au propriétaire. S'il manque l'adresse e-mail ou le serveur d'envoi, l'avis reste « À envoyer ». Un dossier soumis à supervision ne donne un avis qu'après la seconde validation.
    - Cliquez sur **Vérifier l'intégrité** pour recalculer en direct les empreintes **SHA-256** et contrôler le verrou **Object Lock WORM** dans MinIO.
-   - Validez, rejetez (motif obligatoire) ou escaladez vers la **Supervision (4 yeux)**.
+   - Vous pouvez aussi rejeter (motif obligatoire) ou escaladez vers la **Supervision (4 yeux)**.
 4. Connectez-vous ensuite avec `superviseur1` pour tester la **seconde validation** (si le même compte tente la 2e validation, l'API renvoie **HTTP 403**).
-5. Ouvrez **Vidéos & Analyse IA** pour soumettre une vidéo `.mp4` ou relancer l'une des 5 vidéos de test et visionner la vidéo annotée.
+5. Retournez dans **Vidéos et analyse** pour revoir la vidéo annotée.
 6. Ouvrez **Journal d'audit** et cliquez sur **Vérifier la chaîne SHA-256** pour valider l'immuabilité cryptographique.
 7. En `admin1`, ouvrez **Territoire → Réglage feu rouge** : **Trouver automatiquement** place le feu et la ligne d'arrêt, **Tester ce réglage** compte les passages sans créer de dossier, puis **Enregistrer**.
 8. Ouvrez **Évaluation & Limites** pour consulter les métriques mesurées par condition, les cas d'erreur et les limites.
@@ -66,6 +74,7 @@ docker compose exec api pytest -v
 docker compose exec worker python -m unittest discover -s tests -t .
 
 # Entraîner et contrôler la détection ceinture / téléphone (voir MODEL_CARDS.md, § 3)
+docker compose run --rm models python scripts/download_models.py --cabin
 docker compose exec worker python -m eval.train_cabin /data/datasets/ceinture /data/datasets/occupation
 
 # Relancer le banc d'évaluation réel sur les vidéos de test
@@ -81,11 +90,13 @@ docker compose exec api python manage.py purge_expired_evidence --dry-run
 docker compose logs -f worker
 ```
 
+À chaque envoi sur `main` et à chaque pull request, GitHub refait une installation neuve, lance tous les tests et analyse une vraie vidéo (`.github/workflows/ci.yml`).
+
 ---
 
 ## 5. Déploiement en production (HTTPS)
 
-Sur le serveur, avec un nom de domaine qui pointe vers lui et les modèles ONNX présents dans `data/models/` :
+Sur le serveur, avec un nom de domaine qui pointe vers lui (les modèles d'IA et la carte se téléchargent au premier démarrage) :
 
 ```bash
 # 1. Créer .env.prod, puis remplacer le domaine et chaque valeur REMPLACER_...
