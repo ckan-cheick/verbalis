@@ -1,8 +1,57 @@
-# Surveillance Routière Intelligente (Mali) — MVP
+# Siraba — Surveillance routière intelligente (Mali)
 
-Plateforme de détection assistée par IA avec **validation humaine obligatoire**.
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/Python-Django%205-0C4B33)
+![Next.js](https://img.shields.io/badge/Next.js-15-black)
+![ONNX Runtime](https://img.shields.io/badge/IA-ONNX%20Runtime%20CPU-005CED)
 
-> **Principe fondamental** : *« L'IA signale, l'agent décide »*. Le système ne prononce aucune sanction automatique. Toutes les plaques, propriétaires et véhicules présents dans ce MVP sont **strictement fictifs et synthétiques**.
+Siraba analyse des vidéos de circulation, repère les infractions (moto sans casque, feu rouge, sens interdit), lit la plaque et prépare un dossier avec ses preuves. **Un agent humain décide toujours** : aucune sanction n'est automatique.
+
+> **In English:** Siraba is a road-safety prototype for Mali. It detects traffic violations in video on a plain CPU, reads licence plates and builds tamper-evident case files that a human officer must review. Django, PostGIS, MinIO, ONNX Runtime and Next.js. MIT licensed. All people, plates and vehicles are fictional.
+
+![Dossier d'infraction : preuves, plaque et décision de l'agent](docs/images/dossier.png)
+
+| File des dossiers | Carte des caméras |
+|---|---|
+| ![File des dossiers à examiner](docs/images/dossiers.png) | ![Carte des caméras](docs/images/carte.png) |
+
+### Ce que fait le projet
+
+- **Détection sur processeur, sans carte graphique** : YOLOX, suivi ByteTrack, classifieur de casque, lecture de plaque, le tout avec ONNX Runtime.
+- **Validation humaine** : un agent valide ou rejette, un superviseur différent confirme les cas délicats (« 4 yeux »).
+- **Preuves protégées** : empreintes SHA-256, stockage verrouillé (MinIO Object Lock) et journal d'audit chaîné, protégé par un trigger PostgreSQL.
+- **Accès sécurisé** : mots de passe Argon2, double authentification TOTP, rôles et permissions modifiables.
+- **Vie privée** : durées de conservation réglables et suppression automatique des preuves expirées.
+
+```mermaid
+flowchart LR
+  V[Vidéo ou caméra] --> W[Worker IA<br/>Python, ONNX]
+  W -->|dossier| A[API Django]
+  W -->|images, clips| M[(MinIO<br/>preuves verrouillées)]
+  A --> P[(PostgreSQL + PostGIS)]
+  A --> M
+  A --> F[Interface Next.js]
+  F --> H{Agent}
+  H -->|valide| C[Avis de contravention PDF]
+  H -->|rejette| R[Dossier classé]
+  H -->|cas délicat| S[Superviseur]
+```
+
+### État du projet
+
+C'est un **prototype de démonstration**, pas un produit en service. Sur les 8 infractions du catalogue, 3 sont détectées aujourd'hui :
+
+| Infraction | Détection par l'IA |
+|---|---|
+| Absence de casque (moto) | Fonctionne, contrôlée sur 4 courtes vidéos de synthèse |
+| Feu rouge (motos, vélos, voitures, bus, camions) | Fonctionne après réglage du feu et de la ligne d'arrêt, essayée seulement sur une vidéo de synthèse |
+| Sens interdit (mêmes véhicules) | Fonctionne après réglage de la ligne et du sens autorisé, essayée seulement sur une vidéo de synthèse |
+| Ceinture, téléphone | **À venir.** Désactivées : la ceinture a échoué à son contrôle, les photos de téléphone viennent de trop peu de caméras pour un contrôle fiable |
+| Ligne d'arrêt, stationnement interdit, excès de vitesse | **À venir.** Pas encore développées : elles existent seulement dans le catalogue |
+
+Ces essais sont trop peu nombreux pour prédire les résultats sur une vraie route. Voir les limites dans [MODEL_CARDS.md](MODEL_CARDS.md) et les mesures dans [latest.json](data/eval_reports/latest.json).
+
+Toutes les plaques, propriétaires et véhicules sont **fictifs**. Un usage réel exige l'accord des autorités compétentes.
 
 ---
 
@@ -11,7 +60,7 @@ Plateforme de détection assistée par IA avec **validation humaine obligatoire*
 Il faut [Docker Desktop](https://www.docker.com/products/docker-desktop/) (démarré), [Git](https://git-scm.com/), une connexion Internet et environ 10 Go libres.
 
 ```bash
-git clone https://github.com/Cheickne-Kanoute/siraba-surveillance.git
+git clone https://github.com/ckan-cheick/siraba-surveillance.git
 cd siraba-surveillance
 cp .env.example .env
 docker compose up -d --build
@@ -35,6 +84,8 @@ Services accessibles :
 
 ## 2. Comptes de démonstration (Argon2 + 2FA TOTP)
 
+> Ces identifiants sont publics et ne servent qu'à la démo sur votre ordinateur. Ne mettez jamais cette configuration en ligne : pour un serveur, suivez la section 5.
+
 L'authentification s'effectue en 2 étapes : mot de passe haché **Argon2** puis code **TOTP 6 chiffres**.
 En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une aide TOTP en direct (qui passe tout de même par la **vraie** validation serveur `pyotp`).
 
@@ -49,7 +100,7 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 ## 3. Tester le parcours complet
 
 1. Ouvrez **http://localhost:3000** et connectez-vous avec `agent1` + validation 2FA.
-2. Après une installation neuve, la file **« À examiner »** est vide. Ouvrez **Vidéos et analyse → Nouvelle analyse**, puis cliquez sur **Analyser** à côté de « Bamako — Sans casque (jour nominal) », ou envoyez votre propre vidéo. Le dossier apparaît dans la file quand l'analyse est finie.
+2. Deux caméras de démonstration tournent en direct avec des vidéos de synthèse : un feu rouge (`CAM-BKO-04`) et un sens interdit (`CAM-BKO-03`). Leurs dossiers arrivent dans la file **« À examiner »** au bout de quelques minutes, ou d'une vingtaine de minutes pour le feu rouge si l'ordinateur est très chargé. Une vidéo rejouée en boucle ne redonne pas les mêmes dossiers, sauf après un redémarrage du worker. Pour analyser une autre vidéo, ouvrez **Vidéos et analyse → Nouvelle analyse**, puis cliquez sur **Analyser** à côté de « Bamako — Sans casque (jour nominal) », ou envoyez votre propre vidéo. Le dossier apparaît dans la file quand l'analyse est finie.
 3. Ouvrez un dossier :
    - Utilisez le lecteur vidéo (**Espace** lecture/pause, **← / →** image par image, vitesse `0.25× / 0.5× / 1×`).
    - Passez la souris sur l'image ou la vidéo : l'endroit pointé s'agrandit, sans cliquer. L'onglet **Plaque** règle aussi le contraste et la luminosité.
@@ -59,7 +110,7 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 4. Connectez-vous ensuite avec `superviseur1` pour tester la **seconde validation** (si le même compte tente la 2e validation, l'API renvoie **HTTP 403**).
 5. Retournez dans **Vidéos et analyse** pour revoir la vidéo annotée.
 6. Ouvrez **Journal d'audit** et cliquez sur **Vérifier la chaîne SHA-256** pour valider l'immuabilité cryptographique.
-7. En `admin1`, ouvrez **Administration → Caméras**, puis **Tracer** sur la ligne de la caméra : **Trouver automatiquement** place le feu et la ligne d'arrêt, **Tester ce réglage** compte les passages sans créer de dossier, puis **Enregistrer**.
+7. En `admin1`, ouvrez **Administration → Caméras**, puis **Tracer** sur la ligne de la caméra : **Trouver automatiquement** place le feu et la ligne d'arrêt (onglet **Feu rouge**) ou la ligne et le sens autorisé (onglet **Sens interdit**), **Tester ce réglage** compte les passages sans créer de dossier, puis **Enregistrer**.
 8. Ouvrez **Évaluation & Limites** pour consulter les métriques mesurées par condition, les cas d'erreur et les limites.
 
 ---
@@ -120,7 +171,7 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 - **Vision (`backend/worker/`)** : Python, OpenCV, ONNX Runtime CPU — **YOLOX-S** (Apache 2.0), **ByteTrack** (MIT), **ConvNeXt-Tiny HELMET** (CC-BY-4.0 / Apache 2.0), **YOLOv9-T License Plates** (MIT), **RapidOCR / PP-OCRv4** (Apache 2.0). Aucune dépendance AGPL-3.0 (pas d'Ultralytics, pas de PyTorch). Voir [MODEL_CARDS.md](MODEL_CARDS.md).
 - **Backend (`backend/api/`)** : Django 5 + DRF + GeoDjango (PostGIS), Argon2, 2FA TOTP, JWT, journal d'audit chaîné SHA-256 protégé par trigger PostgreSQL. Django est la **seule API**.
 - **Preuves** : MinIO (S3) avec `Object Lock (GOVERNANCE)` et URLs signées courtes supportant `HTTP 206 Range`.
-- **Interface (`frontend/`)** : Next.js 15, TypeScript, Tailwind CSS, composants type shadcn/ui, TanStack Query v5.
+- **Interface (`frontend/`)** : Next.js 15, TypeScript, Tailwind CSS, composants Keyframery et shadcn/ui, TanStack Query v5.
 - **Données (`data/`)** : modèles ONNX, vidéos de test (`ground_truth.json`, `cvat_annotations.xml`), registre synthétique `plates_fictives.json`.
 
 ## Avis de contravention
@@ -132,3 +183,13 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 - **Émetteur et contact** : `CITATION_ISSUER` et `CITATION_CONTACT`.
 - L'avis porte la mention « DÉMONSTRATION : données fictives, sans valeur légale » tant que le véhicule vient du registre fictif. Un usage réel exige l'accord des autorités compétentes, le vrai registre et un modèle d'avis validé par elles.
 - Le PDF est supprimé avec les preuves du dossier à la fin de `RETENTION_DAYS_VALIDATED`.
+
+---
+
+## Contribuer
+
+Les idées, signalements et corrections sont les bienvenus : ouvrez une [issue](https://github.com/ckan-cheick/siraba-surveillance/issues) ou une « pull request ». Avant d'envoyer du code, lancez les tests de la section 4. Ne joignez jamais de vraie plaque, de vrai visage ni de donnée personnelle.
+
+## Licence
+
+Code sous licence [MIT](LICENSE), © 2026 Cheicknè Kanouté. Certains fichiers viennent d'autres auteurs et gardent leur licence (composants d'interface, une vidéo sous CC BY-SA 4.0, données géographiques) : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
