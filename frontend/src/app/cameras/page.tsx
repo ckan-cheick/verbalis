@@ -267,7 +267,7 @@ export default function TerritoryPage() {
             <TabsTab value="map">Carte</TabsTab>
             <TabsTab value="cameras">Caméras</TabsTab>
             <TabsTab value="live">Direct</TabsTab>
-            <TabsTab value="roi">Tracer le feu rouge</TabsTab>
+            <TabsTab value="roi">Tracer les zones</TabsTab>
             <TabsTab value="infractions">Infractions</TabsTab>
             <TabsTab value="vehicles">Registre fictif</TabsTab>
           </TabsList>
@@ -422,7 +422,7 @@ export default function TerritoryPage() {
 
           <TabsPanel value="infractions">
             <Notice className="mb-4">
-              Seules les infractions « En service » sont signalées par l&apos;IA. « À entraîner » : le modèle doit d&apos;abord apprendre sur de vraies photos et réussir son contrôle. Aucune sanction n&apos;est automatique.
+              Seules les infractions « En service » sont signalées par l&apos;IA. « À venir » : la détection n&apos;est pas encore développée, ou n&apos;a pas encore réussi son contrôle. Aucune sanction n&apos;est automatique.
             </Notice>
             <DataTable
               rows={infractionTypes.data}

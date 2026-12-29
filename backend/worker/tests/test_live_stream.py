@@ -139,6 +139,62 @@ class LiveStreamTest(unittest.TestCase):
             self.assertTrue(event.predictions["stop_line_crossed"])
             self.assertGreaterEqual(event.score, 0.55)
 
+    def test_motorcycles_are_checked_at_the_red_light_too(self):
+        for name in ("motorcycle", "car"):
+            runner = self.runner(["RED_LIGHT"])
+            for bottom in range(180, 320, 20):
+                self.step(runner, "RED", [vehicle(100, bottom, name)])
+            self.assertEqual([e.predictions["vehicle_class"] for e in runner._events], [name])
+
+    def test_wrong_way_is_reported_whatever_the_light(self):
+        roi = {"wrong_way_line": ROI["stop_line"], "allowed_direction": "BACKWARD"}
+        runner = self.runner(["WRONG_WAY"], roi)
+        self.drive_through(runner, "GREEN")
+        self.assertEqual([e.category for e in runner._events], ["WRONG_WAY"])
+        self.assertEqual(runner._events[0].score, 0.9)
+        runner = self.runner(["WRONG_WAY"], {**roi, "allowed_direction": "FORWARD"})
+        self.drive_through(runner, "GREEN")
+        self.assertEqual(runner._events, [])
+
+    def test_a_slow_computer_does_not_lose_the_vehicles_of_a_looped_video(self):
+        runner = self.runner(["RED_LIGHT", "NO_HELMET_MOTO"])
+        for bottom in range(180, 320, 20):
+            runner._last_analysis -= 60
+            self.step(runner, "RED", [vehicle(100, bottom, "motorcycle")])
+        self.assertEqual(sorted(e.category for e in runner._events), ["NO_HELMET_MOTO", "RED_LIGHT"])
+
+    def test_a_looped_video_waits_for_the_ai_and_a_camera_does_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for is_loop in (True, False):
+                runner = self.runner(["RED_LIGHT"])
+                runner.is_loop, runner.live_dir = is_loop, Path(folder)
+                runner._report_status = lambda *_args, **_kwargs: None
+                runner.inference_lock.acquire()
+                threading.Timer(1.2, runner.inference_lock.release).start()
+                self.assertEqual(runner._wait_for_ai(make_frame("RED"), 1.0), is_loop)
+
+    def test_a_looped_video_gives_its_dossiers_only_once(self):
+        runner = self.runner(["RED_LIGHT", "NO_HELMET_MOTO"])
+        self.drive_through(runner, "RED", x=60)
+        self.drive_through(runner, "RED", x=320)
+        for _ in range(3):
+            runner._next_pass()
+            self.drive_through(runner, "RED", x=60)
+        self.assertEqual([e.category for e in self.sent], ["RED_LIGHT", "RED_LIGHT"])
+
+        # Something missed during the first pass is still reported, once.
+        for _ in range(3):
+            runner._next_pass()
+            for _ in range(4):
+                self.step(runner, "GREEN", [vehicle(100, 300, "motorcycle")])
+        runner._next_pass()
+        self.assertEqual([e.category for e in self.sent], ["RED_LIGHT", "RED_LIGHT", "NO_HELMET_MOTO"])
+
+        # New settings are tried from the start.
+        runner.update_config({"infraction_types": ["RED_LIGHT"], "roi_config": ROI})
+        self.drive_through(runner, "RED")
+        self.assertEqual(len(runner._events), 1)
+
     def test_green_light_or_missing_line_gives_nothing(self):
         for light, roi in (("GREEN", ROI), ("RED", {"traffic_light_box": ROI["traffic_light_box"]})):
             runner = self.runner(["RED_LIGHT"], roi)
@@ -151,6 +207,7 @@ class LiveStreamTest(unittest.TestCase):
 
     def test_positions_are_forgotten_after_a_pause(self):
         runner = self.runner(["RED_LIGHT"])
+        runner.is_loop = False  # a real camera: the street went on without the AI
         for _ in range(3):
             self.step(runner, "RED", [vehicle(100, 220)])
         runner._last_analysis -= 60  # a batch video took the models for a minute
@@ -202,6 +259,14 @@ class LiveStreamTest(unittest.TestCase):
         self.step(runner, "GREEN", [vehicle(40, 300), vehicle(340, 300)])
         self.step(runner, "GREEN", [vehicle(40, 300), vehicle(340, 300)])
         self.assertEqual(len({e.track_id for e in runner._events}), 2)
+
+    def test_the_times_of_a_clip_filmed_very_slowly_match_the_clip(self):
+        runner = self.runner(["RED_LIGHT"])
+        for filmed, encoded in ((0.4, 1.0), (4.0, 4.0)):
+            runner.cadence = filmed
+            with mock.patch("pipeline.live_stream.threading.Thread") as thread:
+                CameraStreamRunner._send_event(runner, SimpleNamespace())
+            self.assertEqual(thread.call_args.kwargs["args"][1], encoded)
 
     def test_helmet_dossier_payload(self):
         runner = self.runner(["NO_HELMET_MOTO"])

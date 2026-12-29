@@ -11,9 +11,13 @@ const TONES = {
 
 const DETECTION = {
   ACTIVE_MVP: { tone: "ok", label: "En service" },
-  TO_TRAIN: { tone: "warning", label: "À entraîner" },
-  SCHEMA_READY: { tone: "off", label: "Prévue" },
+  TO_TRAIN: { tone: "off", label: "À venir" },
+  SCHEMA_READY: { tone: "off", label: "À venir" },
 } as const;
+
+/** In the catalogue, but the AI does not detect it yet. */
+export const isComing = (infraction: InfractionTypeInfo) =>
+  infraction.is_builtin && infraction.pipeline_status !== "ACTIVE_MVP";
 
 /** Whether the AI really checks an infraction today. */
 export function DetectionStatus({ infraction }: { infraction: InfractionTypeInfo }) {

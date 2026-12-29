@@ -56,6 +56,7 @@ export function RoiCanvas({
   zones,
   onChange,
   otherLights,
+  lineLabel,
   disabled,
 }: {
   image: string;
@@ -64,6 +65,7 @@ export function RoiCanvas({
   onChange: (zones: Zones) => void;
   /** Lights the analysis also found: a click picks one. */
   otherLights: Box[];
+  lineLabel: string;
   disabled: boolean;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
@@ -193,7 +195,7 @@ export function RoiCanvas({
               y2={b[1]}
               stroke="transparent"
               strokeWidth={26}
-              {...grip("line", "Ligne d'arrêt")}
+              {...grip("line", lineLabel)}
             />
             {direction !== "BACKWARD" ? <Arrow a={a} b={b} side={1} /> : null}
             {direction !== "FORWARD" ? <Arrow a={a} b={b} side={-1} /> : null}

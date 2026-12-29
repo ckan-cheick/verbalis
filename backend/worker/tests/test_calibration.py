@@ -85,6 +85,11 @@ class CrossingTest(unittest.TestCase):
         self.assertEqual([self.cross("FORWARD", way)[0] for way in (down, up)], [1, 0])
         self.assertEqual([self.cross("BACKWARD", way)[0] for way in (down, up)], [0, 1])
 
+    def test_a_vehicle_seen_exactly_on_the_line_is_reported(self):
+        for direction, way in (("BACKWARD", [280, 260, 240, 220, 200]), ("FORWARD", [200, 220, 240, 260, 280])):
+            for chosen in (direction, "ANY"):
+                self.assertEqual(self.cross(chosen, way)[0], 1, (chosen, way))
+
     def test_direction_works_on_a_vertical_line(self):
         for direction, expected in (("FORWARD", 0), ("BACKWARD", 1)):
             analyzer = RedLightAnalyzer({"stop_line": [[0.5, 0.1], [0.5, 0.9]], "crossing_direction": direction})
@@ -207,6 +212,16 @@ class RunnerTest(unittest.TestCase):
         tried = self.ask(mode="TEST", roi_config=zones)["result"]
         self.assertEqual((tried["crossed"], tried["crossed_on_red"]), (2, 1))
         self.assertRegex(tried["timeline"], "^G+R+$")
+
+    def test_a_wrong_way_line_counts_both_directions(self):
+        line = self.ask()["result"]["line"]
+        opposite = {"FORWARD": "BACKWARD", "BACKWARD": "FORWARD"}[line["crossing_direction"]]
+        counts = []
+        for allowed in (line["crossing_direction"], opposite):
+            zones = {"wrong_way_line": line["stop_line"], "allowed_direction": allowed}
+            tried = self.ask(mode="TEST", roi_config=zones)["result"]
+            counts.append((tried["right_way"], tried["wrong_way"]))
+        self.assertEqual(counts, [(2, 0), (0, 2)])
 
     def test_unreadable_source_gives_a_clear_message(self):
         self.assertEqual(self.ask(source="/none.mp4"), {"error": "Vidéo illisible."})

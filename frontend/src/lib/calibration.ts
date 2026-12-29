@@ -27,6 +27,8 @@ export interface CalibrationResult {
   timeline?: string;
   crossed?: number;
   crossed_on_red?: number;
+  right_way?: number;
+  wrong_way?: number;
 }
 
 export interface CalibrationState {
@@ -82,3 +84,20 @@ export function writeZones({ box, line, direction }: Zones): Record<string, unkn
     ...(line ? { stop_line: line } : {}),
   };
 }
+
+/** The wrong-way line; its direction is the one vehicles are allowed to follow. */
+export function readWrongWay(config: Record<string, unknown> | undefined): Zones {
+  const line = config?.wrong_way_line;
+  return {
+    box: null,
+    line: Array.isArray(line) && line.length === 2 ? (line as Line) : null,
+    direction: config?.allowed_direction === "FORWARD" ? "FORWARD" : "BACKWARD",
+  };
+}
+
+export function writeWrongWay({ line, direction }: Zones): Record<string, unknown> {
+  return line ? { wrong_way_line: line, allowed_direction: direction } : {};
+}
+
+export const hasZones = (config: Record<string, unknown> | undefined) =>
+  Boolean(readZones(config).line || readWrongWay(config).line);

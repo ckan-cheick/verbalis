@@ -113,7 +113,7 @@ export default function CameraDetailPage() {
           {isAdmin ? (
             <Button render={<Link href={`/cameras/${camera.id}/feu-rouge`} />}>
               <TrafficCone />
-              Tracer le feu rouge
+              Tracer les zones
             </Button>
           ) : null}
           {cameraOptions.length > 1 ? (

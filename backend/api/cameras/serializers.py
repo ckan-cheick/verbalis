@@ -13,6 +13,7 @@ from .models import AdminDivision, Camera, InfractionType, Region, Site, Zone
 
 BLOCKED_STREAM_HOSTS = {"minio", "postgres", "sr-minio", "sr-postgres", "169.254.169.254", "metadata.google.internal"}
 # FORWARD / BACKWARD: side of the stop line the vehicles drive to, whatever its angle.
+ALLOWED_DIRECTIONS = ("FORWARD", "BACKWARD")
 CROSSING_DIRECTIONS = ("ANY", "TOP_TO_BOTTOM", "BOTTOM_TO_TOP", "FORWARD", "BACKWARD")
 ALLOWED_STREAM_SCHEMES = {"rtsp", "rtsps", "http", "https", "loop"}
 
@@ -248,25 +249,31 @@ class CameraSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     "traffic_light_box doit contenir 4 nombres normalisés [x1, y1, x2, y2] entre 0 et 1."
                 )
-        sl = value.get("stop_line")
-        if sl is not None:
-            if (
-                not isinstance(sl, list)
-                or len(sl) != 2
+        for key in ("stop_line", "wrong_way_line"):
+            line = value.get(key)
+            if line is not None and (
+                not isinstance(line, list)
+                or len(line) != 2
                 or not all(
                     isinstance(pt, list)
                     and len(pt) == 2
                     and all(isinstance(v, (int, float)) and 0.0 <= float(v) <= 1.0 for v in pt)
-                    for pt in sl
+                    for pt in line
                 )
             ):
                 raise serializers.ValidationError(
-                    "stop_line doit contenir 2 points normalisés [[x1, y1], [x2, y2]] entre 0 et 1."
+                    f"{key} doit contenir 2 points normalisés [[x1, y1], [x2, y2]] entre 0 et 1."
                 )
         direction = value.get("crossing_direction")
         if direction is not None and direction not in CROSSING_DIRECTIONS:
             raise serializers.ValidationError(
                 f"crossing_direction doit valoir {', '.join(CROSSING_DIRECTIONS)}."
+            )
+        # Without it, nobody could tell who drives the wrong way.
+        allowed = value.get("allowed_direction")
+        if (allowed is not None or value.get("wrong_way_line")) and allowed not in ALLOWED_DIRECTIONS:
+            raise serializers.ValidationError(
+                f"allowed_direction doit valoir {' ou '.join(ALLOWED_DIRECTIONS)}."
             )
         return value
 

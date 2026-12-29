@@ -21,6 +21,7 @@ from .red_light import RedLightAnalyzer
 from .ring_buffer import CircularFrameBuffer, encode_jpegs_to_mp4
 from .storage import EvidenceUploader
 from .tracker import ByteTracker, Track
+from .wrong_way import WrongWayAnalyzer
 
 logger = logging.getLogger("worker.processor")
 
@@ -154,18 +155,60 @@ def _label_vehicle(canvas: np.ndarray, bbox: Tuple[int, int, int, int], text: st
     )
 
 
-def draw_red_light_snapshot(
+def draw_line_snapshot(
     frame: np.ndarray,
     bbox: Tuple[int, int, int, int],
-    track_id: int,
-    red_confidence: float,
-    analyzer: Optional[RedLightAnalyzer],
+    label: str,
+    analyzer: RedLightAnalyzer | WrongWayAnalyzer,
 ) -> np.ndarray:
     canvas = frame.copy()
-    if analyzer is not None:
-        analyzer.draw_overlay(canvas)
-    _label_vehicle(canvas, bbox, f"#{track_id} FEU ROUGE {red_confidence:.2f}")
+    analyzer.draw_overlay(canvas)
+    _label_vehicle(canvas, bbox, label)
     return canvas
+
+
+def line_infractions(
+    track: Track,
+    frame: np.ndarray,
+    red_light: Optional[RedLightAnalyzer],
+    wrong_way: Optional[WrongWayAnalyzer],
+) -> List[Dict[str, Any]]:
+    """What this vehicle, of any kind, just did at the lines drawn for its camera."""
+    found = []
+    bbox = _clamp_bbox(track.bbox, frame.shape)
+    if red_light is not None and red_light.is_stop_line_configured:
+        crossing = red_light.check_track_crossing(track.track_id, track.bbox, frame.shape)
+        if crossing is not None:
+            score = round(crossing.red_confidence, 4)
+            found.append(
+                {
+                    "category": "RED_LIGHT",
+                    "score": score,
+                    "predictions": {
+                        "traffic_light_state": crossing.traffic_light_state,
+                        "red_confidence": crossing.red_confidence,
+                        "stop_line_crossed": True,
+                        "vehicle_class": track.class_name,
+                    },
+                    "annotated": draw_line_snapshot(
+                        frame, bbox, f"#{track.track_id} FEU ROUGE {score:.2f}", red_light
+                    ),
+                }
+            )
+    if wrong_way is not None and wrong_way.check(track.track_id, track.bbox, frame.shape):
+        # The direction is measured, not guessed: what can be wrong is the vehicle itself.
+        score = round(float(track.score), 4)
+        found.append(
+            {
+                "category": "WRONG_WAY",
+                "score": score,
+                "predictions": {"wrong_way": True, "vehicle_class": track.class_name},
+                "annotated": draw_line_snapshot(
+                    frame, bbox, f"#{track.track_id} SENS INTERDIT {score:.2f}", wrong_way
+                ),
+            }
+        )
+    return found
 
 
 def draw_cabin_snapshot(
@@ -317,6 +360,7 @@ class VisionPipeline:
         check_seatbelt = "NO_SEATBELT" in active_set
         check_phone = "PHONE_DRIVING" in active_set
         red_light_analyzer = RedLightAnalyzer(roi_config) if check_red_light else None
+        wrong_way_analyzer = WrongWayAnalyzer(roi_config) if "WRONG_WAY" in active_set else None
         cap = cv2.VideoCapture(video_path)
         if not cap.isOpened():
             raise RuntimeError(f"Impossible d'ouvrir la vidéo: {video_path}")
@@ -330,7 +374,7 @@ class VisionPipeline:
         ring = CircularFrameBuffer(fps=fps, pre_seconds=pre_event_seconds, post_seconds=post_event_seconds)
         moto_records: Dict[int, MotorcycleTrackRecord] = {}
         vehicle_records: Dict[int, Dict[str, Any]] = {}
-        red_light_events: List[Dict[str, Any]] = []
+        line_events: List[Dict[str, Any]] = []
         seen_vehicle_ids: set[int] = set()
         annotated_jpegs: List[bytes] = []
 
@@ -366,23 +410,19 @@ class VisionPipeline:
 
             active_moto_ids = set()
             for tr in tracks:
-                # 2b. Red-light crossing check on ALL vehicle classes
-                if red_light_analyzer is not None and red_light_analyzer.is_stop_line_configured:
-                    rl_ev = red_light_analyzer.check_track_crossing(tr.track_id, tr.bbox, frame.shape)
-                    if rl_ev is not None:
-                        red_light_events.append(
-                            {
-                                "track_id": tr.track_id,
-                                "class_name": tr.class_name,
-                                "bbox": _clamp_bbox(tr.bbox, frame.shape),
-                                "det_score": float(tr.score),
-                                "frame_idx": frame_idx,
-                                "frame_bgr": frame.copy(),
-                                "clip_frames": ring.snapshot(),
-                                "traffic_light_state": rl_ev.traffic_light_state,
-                                "red_confidence": rl_ev.red_confidence,
-                            }
-                        )
+                # 2b. Red light and wrong way, on ALL vehicle classes
+                for found in line_infractions(tr, frame, red_light_analyzer, wrong_way_analyzer):
+                    line_events.append(
+                        {
+                            **found,
+                            "track_id": tr.track_id,
+                            "bbox": _clamp_bbox(tr.bbox, frame.shape),
+                            "det_score": float(tr.score),
+                            "frame_idx": frame_idx,
+                            "frame_bgr": frame.copy(),
+                            "clip_frames": ring.snapshot(),
+                        }
+                    )
 
                 # 2c. Cabin infractions (NO_SEATBELT / PHONE_DRIVING) on cars/trucks/buses
                 if (
@@ -497,21 +537,22 @@ class VisionPipeline:
                         rec.clip_frames.append(raw_jpeg)
                         rec.post_frames_remaining -= 1
 
-            # Feed active cabin clip recorders & red-light post-event frames
+            # Feed active cabin clip recorders & red-light / wrong-way post-event frames
             if raw_jpeg:
                 for vrec in vehicle_records.values():
                     if vrec["clip_started"] and vrec["post_remaining"] > 0:
                         vrec["clip_frames"].append(raw_jpeg)
                         vrec["post_remaining"] -= 1
-                for rl_item in red_light_events:
-                    if len(rl_item["clip_frames"]) < (ring.max_pre_frames + ring.max_post_frames):
-                        rl_item["clip_frames"].append(raw_jpeg)
+                for item in line_events:
+                    if len(item["clip_frames"]) < (ring.max_pre_frames + ring.max_post_frames):
+                        item["clip_frames"].append(raw_jpeg)
 
             # Build annotated overview frame
             if create_annotated_video:
                 ann_frame = _draw_annotations(frame, tracks, moto_records, camera_code, frame_idx, fps)
-                if red_light_analyzer is not None:
-                    red_light_analyzer.draw_overlay(ann_frame)
+                for analyzer in (red_light_analyzer, wrong_way_analyzer):
+                    if analyzer is not None:
+                        analyzer.draw_overlay(ann_frame)
                 ok_a, enc_a = cv2.imencode(".jpg", ann_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
                 if ok_a:
                     annotated_jpegs.append(enc_a.tobytes())
@@ -631,21 +672,21 @@ class VisionPipeline:
                 }
             )
 
-        # Finalize RED_LIGHT crossing events
-        for rl in red_light_events:
+        # Finalize RED_LIGHT and WRONG_WAY events
+        for rl in line_events:
             tid = rl["track_id"]
+            stem = f"{rl['category'].lower()}_{tid}_{rl['frame_idx']}"
             f_bgr = rl["frame_bgr"]
             bbox = rl["bbox"]
             p_res = self.plate_reader.read_plate(f_bgr, bbox)
-            clip_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_clip.mp4"
+            clip_path = tmp_dir / f"{stem}_clip.mp4"
             encode_jpegs_to_mp4(rl["clip_frames"] or ring.snapshot(), clip_path, fps=fps)
-            raw_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_raw.jpg"
+            raw_path = tmp_dir / f"{stem}_raw.jpg"
             cv2.imwrite(str(raw_path), f_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
-            ann_snap = draw_red_light_snapshot(f_bgr, bbox, tid, rl["red_confidence"], red_light_analyzer)
             x1, y1, x2, y2 = bbox
-            ann_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_ann.jpg"
-            cv2.imwrite(str(ann_path), ann_snap, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
-            crop_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_crop.jpg"
+            ann_path = tmp_dir / f"{stem}_ann.jpg"
+            cv2.imwrite(str(ann_path), rl["annotated"], [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+            crop_path = tmp_dir / f"{stem}_crop.jpg"
             cv2.imwrite(str(crop_path), f_bgr[y1:y2, x1:x2], [int(cv2.IMWRITE_JPEG_QUALITY), 92])
             plate_path = None
             if p_res and p_res.plate_crop_bgr is not None:
@@ -653,11 +694,11 @@ class VisionPipeline:
                 if pc.shape[0] < 120:
                     sc = 120.0 / max(1, pc.shape[0])
                     pc = cv2.resize(pc, (int(pc.shape[1] * sc), int(pc.shape[0] * sc)), interpolation=cv2.INTER_CUBIC)
-                plate_path = tmp_dir / f"redlight_{tid}_{rl['frame_idx']}_plate.jpg"
+                plate_path = tmp_dir / f"{stem}_plate.jpg"
                 cv2.imwrite(str(plate_path), pc, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
             events.append(
                 {
-                    "category": "RED_LIGHT",
+                    "category": rl["category"],
                     "track_id": tid,
                     "event_frame_index": rl["frame_idx"],
                     "video_offset_seconds": round(rl["frame_idx"] / fps, 2),
@@ -665,14 +706,9 @@ class VisionPipeline:
                     "clip_pre_seconds": pre_event_seconds,
                     "clip_post_seconds": post_event_seconds,
                     "vehicle_det_score": round(rl["det_score"], 4),
-                    "helmet_no_helmet_score": round(rl["red_confidence"], 4),
+                    "helmet_no_helmet_score": rl["score"],
                     "helmet_score": 0.0,
-                    "rider_predictions": {
-                        "traffic_light_state": rl["traffic_light_state"],
-                        "red_confidence": rl["red_confidence"],
-                        "stop_line_crossed": True,
-                        "vehicle_class": rl["class_name"],
-                    },
+                    "rider_predictions": rl["predictions"],
                     "plate_raw_ocr": p_res.raw_text if p_res else "",
                     "plate_normalized": p_res.normalized_plate if p_res else "",
                     "plate_format": p_res.format_detected if p_res else "UNKNOWN",
@@ -687,7 +723,7 @@ class VisionPipeline:
                     },
                     "model_metadata": {
                         **self.model_versions,
-                        "infraction": "RED_LIGHT",
+                        "infraction": rl["category"],
                     },
                 }
             )

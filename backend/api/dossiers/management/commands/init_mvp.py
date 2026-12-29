@@ -148,6 +148,8 @@ DEMO_SITES = [
     },
 ]
 
+# Only what the AI really detects. The two cameras that need zones come with a video to look at:
+# a fresh install shows a red light and a wrong way without any setup.
 DEMO_CAMERAS = [
     {
         "code": "CAM-BKO-01",
@@ -155,7 +157,7 @@ DEMO_CAMERAS = [
         "zone_code": "BKO-C4",
         "site_code": "SITE-BKO-001",
         "camera_role": Camera.CameraRole.REAR_PLATE,
-        "infraction_codes": ["NO_HELMET_MOTO", "RED_LIGHT", "STOP_LINE"],
+        "infraction_codes": ["NO_HELMET_MOTO"],
         "lon": -8.0325,
         "lat": 12.6342,
         "address_label": "Carrefour Lafiabougou, 4e Arrondissement, Bamako",
@@ -168,7 +170,7 @@ DEMO_CAMERAS = [
         "zone_code": "BKO-C3",
         "site_code": "SITE-BKO-002",
         "camera_role": Camera.CameraRole.FRONT_WINDSHIELD,
-        "infraction_codes": ["NO_HELMET_MOTO", "NO_SEATBELT", "PHONE_DRIVING"],
+        "infraction_codes": ["NO_HELMET_MOTO"],
         "lon": -8.0029,
         "lat": 12.6392,
         "address_label": "Boulevard de l'Indépendance, 3e Arrondissement, Bamako",
@@ -181,7 +183,12 @@ DEMO_CAMERAS = [
         "zone_code": "BKO-C5",
         "site_code": "SITE-BKO-003",
         "camera_role": Camera.CameraRole.RADAR_COUPLED,
-        "infraction_codes": ["NO_HELMET_MOTO", "WRONG_WAY", "EXCESS_SPEED"],
+        "infraction_codes": ["NO_HELMET_MOTO", "WRONG_WAY"],
+        "stream_url": "loop://07_sens_interdit_synthese.mp4",
+        "roi_config": {
+            "wrong_way_line": [[0.05, 0.5], [0.75, 0.5]],
+            "allowed_direction": "FORWARD",
+        },
         "lon": -7.9912,
         "lat": 12.6085,
         "address_label": "Accès Pont Fahd, 5e Arrondissement, Bamako",
@@ -194,7 +201,13 @@ DEMO_CAMERAS = [
         "zone_code": "BKO-C4",
         "site_code": "SITE-BKO-004",
         "camera_role": Camera.CameraRole.OVERVIEW_INTERSECTION,
-        "infraction_codes": ["NO_HELMET_MOTO", "RED_LIGHT", "PHONE_DRIVING"],
+        "infraction_codes": ["NO_HELMET_MOTO", "RED_LIGHT"],
+        "stream_url": "loop://06_carrefour_feu_synthese.mp4",
+        "roi_config": {
+            "traffic_light_box": [0.727, 0.036, 0.767, 0.215],
+            "stop_line": [[0.08, 0.485], [0.53, 0.5]],
+            "crossing_direction": "BACKWARD",
+        },
         "lon": -8.0218,
         "lat": 12.6275,
         "address_label": "Hamdallaye ACI 2000, 4e Arrondissement, Bamako",
@@ -207,7 +220,7 @@ DEMO_CAMERAS = [
         "zone_code": None,
         "site_code": "SITE-SEG-001",
         "camera_role": Camera.CameraRole.OVERVIEW_INTERSECTION,
-        "infraction_codes": ["NO_HELMET_MOTO", "RED_LIGHT"],
+        "infraction_codes": ["NO_HELMET_MOTO"],
         "lon": -6.2633,
         "lat": 13.4408,
         "address_label": "RN6 Centre-ville, Ségou",
@@ -220,7 +233,7 @@ DEMO_CAMERAS = [
         "zone_code": None,
         "site_code": "SITE-SIK-001",
         "camera_role": Camera.CameraRole.REAR_PLATE,
-        "infraction_codes": ["NO_HELMET_MOTO", "NO_SEATBELT", "RED_LIGHT"],
+        "infraction_codes": ["NO_HELMET_MOTO"],
         "lon": -5.6665,
         "lat": 11.3175,
         "address_label": "RN7 Route de Bobo-Dioulasso, Sikasso",
@@ -298,6 +311,9 @@ class Command(BaseCommand):
                     "address_label": c["address_label"],
                     "direction": c["direction"],
                     "fps_nominal": c["fps_nominal"],
+                    "stream_url": c.get("stream_url", ""),
+                    "live_monitoring_enabled": "stream_url" in c,
+                    "roi_config": c.get("roi_config", {}),
                     "is_active": True,
                 },
             )

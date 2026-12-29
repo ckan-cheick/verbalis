@@ -26,13 +26,14 @@ from .processor import (
     add_cabin_sample,
     cabin_infractions,
     draw_cabin_snapshot,
-    draw_red_light_snapshot,
+    line_infractions,
     new_cabin_record,
 )
 from .red_light import RedLightAnalyzer
 from .ring_buffer import CircularFrameBuffer, encode_jpegs_to_mp4
 from .storage import EvidenceUploader
 from .tracker import ByteTracker, Track
+from .wrong_way import WrongWayAnalyzer
 
 logger = logging.getLogger("worker.live")
 
@@ -156,7 +157,7 @@ class CameraStreamRunner:
     """
     Continuously reads a single camera stream (RTSP, HTTP MJPEG, HTTP JPEG snapshot,
     or loop://<filename.mp4>), runs the analyses enabled on the camera (helmet, red light,
-    seat belt, phone), writes atomic annotated preview frames to /data/live/<code>.jpg,
+    wrong way, seat belt, phone), writes atomic annotated preview frames to /data/live/<code>.jpg,
     and emits a WORM dossier for each confirmed infraction.
     """
 
@@ -175,6 +176,9 @@ class CameraStreamRunner:
         self.cam_id: int = int(cam_config["id"])
         self.cam_code: str = str(cam_config["code"])
         self.stream_url: str = str(cam_config["stream_url"])
+        # A video file waits for the AI, a camera does not: no picture of the video is skipped,
+        # and a slow computer only plays it more slowly.
+        self.is_loop = self.stream_url.lower().startswith("loop://")
         self.pipeline = pipeline
         self.uploader = uploader
         self.api_base = api_base.rstrip("/")
@@ -196,6 +200,10 @@ class CameraStreamRunner:
         self.cadence = self.target_fps
         self._last_analysis = 0.0
         self._events: List[LiveEvent] = []
+        # A looped video shows the same vehicles again and again: the infractions reported during
+        # one pass are not reported during the next ones.
+        self._pass_categories: set[str] = set()
+        self._known_categories: set[str] = set()
         # The manager writes the settings, the stream thread applies them between two frames.
         self._settings = self._read_settings(cam_config)
         self._applied: Optional[tuple] = None
@@ -220,6 +228,8 @@ class CameraStreamRunner:
         first = self._applied is None
         self._applied = settings
         self.infraction_types, self.roi_config = settings
+        self._pass_categories.clear()
+        self._known_categories.clear()
         self._reset_tracking()
         if not first:
             logger.info(
@@ -233,6 +243,9 @@ class CameraStreamRunner:
         self.cabin_records: Dict[int, Dict[str, Any]] = {}
         self.red_light_analyzer = (
             RedLightAnalyzer(self.roi_config) if "RED_LIGHT" in self.infraction_types else None
+        )
+        self.wrong_way_analyzer = (
+            WrongWayAnalyzer(self.roi_config) if "WRONG_WAY" in self.infraction_types else None
         )
 
     def _reset_stream(self) -> None:
@@ -283,7 +296,16 @@ class CameraStreamRunner:
 
     # ----- Detection -----
 
+    def _next_pass(self) -> None:
+        """The looped video starts again."""
+        self._known_categories |= self._pass_categories
+        self._pass_categories.clear()
+        self._reset_stream()
+
     def _open_event(self, event: LiveEvent) -> None:
+        if event.category in self._known_categories:
+            return
+        self._pass_categories.add(event.category)
         self._last_emit[event.category] = time.monotonic()
         self._events.append(event)
 
@@ -295,7 +317,7 @@ class CameraStreamRunner:
     def _analyse(self, frame: np.ndarray) -> List[Track]:
         """One frame through the models. The caller holds the inference lock."""
         now = time.monotonic()
-        if self._last_analysis and now - self._last_analysis > MAX_ANALYSIS_GAP_S:
+        if not self.is_loop and self._last_analysis and now - self._last_analysis > MAX_ANALYSIS_GAP_S:
             self._reset_tracking()
 
         dets = self.pipeline.detector.detect(frame)
@@ -305,7 +327,7 @@ class CameraStreamRunner:
             )
         tracks = self.tracker.update([d for d in dets if d.class_name in VEHICLE_CLASSES], self.frame_idx)
 
-        self._check_red_light(frame, tracks)
+        self._check_lines(frame, tracks)
         if "NO_HELMET_MOTO" in self.infraction_types:
             persons = [d for d in dets if d.class_name == "person"]
             for track in tracks:
@@ -323,41 +345,28 @@ class CameraStreamRunner:
         self._last_analysis = time.monotonic()
         return tracks
 
-    def _check_red_light(self, frame: np.ndarray, tracks: List[Track]) -> None:
-        analyzer = self.red_light_analyzer
-        if analyzer is None or not analyzer.is_stop_line_configured:
-            return
+    def _check_lines(self, frame: np.ndarray, tracks: List[Track]) -> None:
         for track in tracks:
-            # Reported once per track by the analyzer itself. No cooldown: two vehicles that
+            # Reported once per track by the analyzers themselves. No cooldown: two vehicles that
             # follow each other through the light are two infractions.
-            crossing = analyzer.check_track_crossing(track.track_id, track.bbox, frame.shape)
-            if crossing is None:
-                continue
-            bbox = _clamp_bbox(track.bbox, frame.shape)
-            annotated = draw_red_light_snapshot(
-                frame, bbox, track.track_id, crossing.red_confidence, analyzer
-            )
-            self._open_event(
-                LiveEvent(
-                    category="RED_LIGHT",
-                    track_id=track.track_id,
-                    score=round(crossing.red_confidence, 4),
-                    det_score=round(float(track.score), 4),
-                    predictions={
-                        "traffic_light_state": crossing.traffic_light_state,
-                        "red_confidence": crossing.red_confidence,
-                        "stop_line_crossed": True,
-                        "vehicle_class": track.class_name,
-                    },
-                    frame=frame.copy(),
-                    frame_index=self.frame_idx,
-                    bbox=bbox,
-                    crop_bbox=bbox,
-                    draw=lambda _plate, image=annotated: image,
-                    clip_frames=self.ring.snapshot(),
-                    post_remaining=self.ring.max_post_frames,
+            for found in line_infractions(track, frame, self.red_light_analyzer, self.wrong_way_analyzer):
+                bbox = _clamp_bbox(track.bbox, frame.shape)
+                self._open_event(
+                    LiveEvent(
+                        category=found["category"],
+                        track_id=track.track_id,
+                        score=found["score"],
+                        det_score=round(float(track.score), 4),
+                        predictions=found["predictions"],
+                        frame=frame.copy(),
+                        frame_index=self.frame_idx,
+                        bbox=bbox,
+                        crop_bbox=bbox,
+                        draw=lambda _plate, image=found["annotated"]: image,
+                        clip_frames=self.ring.snapshot(),
+                        post_remaining=self.ring.max_post_frames,
+                    )
                 )
-            )
 
     def _check_helmet(self, frame: np.ndarray, track: Track, persons: list) -> None:
         rec = self.moto_records.get(track.track_id)
@@ -536,7 +545,9 @@ class CameraStreamRunner:
         self._events = []
 
     def _send_event(self, event: LiveEvent) -> None:
-        threading.Thread(target=self._emit_live_dossier, args=(event, self.cadence), daemon=True).start()
+        # A clip is never encoded below one picture per second: its times must say the same.
+        cadence = max(1.0, self.cadence)
+        threading.Thread(target=self._emit_live_dossier, args=(event, cadence), daemon=True).start()
 
     def _emit_live_dossier(self, event: LiveEvent, cadence: float) -> None:
         try:
@@ -610,8 +621,21 @@ class CameraStreamRunner:
 
     # ----- Stream -----
 
+    def _wait_for_ai(self, frame: np.ndarray, live_fps: float) -> bool:
+        """Take the inference lock. False when this frame goes by without being analysed."""
+        while not self.inference_lock.acquire(timeout=3.0 if self.is_loop else 0.5):
+            # Batch job currently running; still update preview smoothly
+            annotated = _draw_live_banner(frame.copy(), self.cam_code, live_fps, "PAUSE IA")
+            _write_live_jpeg(self.live_dir, self.cam_code, annotated)
+            self._report_status("ONLINE", live_fps, True, "")
+            if not self.is_loop:
+                self._stop_event.wait(0.35)
+                return False
+            if self._stop_event.is_set():
+                return False
+        return True
+
     def _run(self) -> None:
-        is_loop = self.stream_url.lower().startswith("loop://")
         fps_ema = 0.0
         backoff = 1.5
 
@@ -644,10 +668,10 @@ class CameraStreamRunner:
                         assert cap is not None
                         ok, frame = cap.read()
                         if not ok or frame is None:
-                            if not is_loop:
+                            if not self.is_loop:
                                 raise RuntimeError("Flux interrompu (caméra déconnectée).")
                             cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                            self._reset_stream()
+                            self._next_pass()
                             ok, frame = cap.read()
                             if not ok or frame is None:
                                 raise RuntimeError("Fin de lecture vidéo en boucle.")
@@ -661,12 +685,7 @@ class CameraStreamRunner:
                     self.frame_idx += 1
                     self._feed_clips(self.ring.push(frame))
 
-                    if not self.inference_lock.acquire(timeout=0.5):
-                        # Batch job currently running; still update preview smoothly
-                        annotated = _draw_live_banner(frame.copy(), self.cam_code, fps_ema, "PAUSE IA")
-                        _write_live_jpeg(self.live_dir, self.cam_code, annotated)
-                        self._report_status("ONLINE", fps_ema, True, "")
-                        self._stop_event.wait(0.35)
+                    if not self._wait_for_ai(frame, fps_ema):
                         continue
                     try:
                         tracks = self._analyse(frame)
@@ -679,8 +698,9 @@ class CameraStreamRunner:
                     ann = _draw_annotations(
                         frame, tracks, self.moto_records, self.cam_code, self.frame_idx, max(1.0, fps_ema)
                     )
-                    if self.red_light_analyzer is not None:
-                        self.red_light_analyzer.draw_overlay(ann)
+                    for analyzer in (self.red_light_analyzer, self.wrong_way_analyzer):
+                        if analyzer is not None:
+                            analyzer.draw_overlay(ann)
                     ann = _draw_live_banner(ann, self.cam_code, fps_ema, "IA ACTIVE")
                     _write_live_jpeg(self.live_dir, self.cam_code, ann)
                     self._report_status("ONLINE", fps_ema, True, "")

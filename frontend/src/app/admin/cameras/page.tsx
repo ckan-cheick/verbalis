@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Plus, Power, Radio, TrafficCone, Trash2 } from "lucide-react";
 import { CameraInfo } from "@/lib/api";
-import { readZones } from "@/lib/calibration";
+import { hasZones } from "@/lib/calibration";
 import { CAMERA_ROLE_OPTIONS, send, useCameras, useInfractionTypes, useSites } from "@/lib/admin";
 import { CameraLiveModal, streamStatusTone } from "@/components/camera-live-modal";
 import { useConfirm } from "@/components/admin/confirm-dialog";
@@ -14,7 +14,7 @@ import { Column, DataTable, RowTitle } from "@/components/admin/data-table";
 import { ALL, FilterSelect, SelectField, TextField } from "@/components/admin/fields";
 import { FormDialog, useDialogTarget } from "@/components/admin/form-dialog";
 import { PageHeader } from "@/components/admin/page-header";
-import { Status } from "@/components/admin/status";
+import { Status, isComing } from "@/components/admin/status";
 import { Button } from "@/components/keyframery/button";
 import { Checkbox } from "@/components/keyframery/checkbox";
 import { FieldLegend, FieldSet } from "@/components/keyframery/field";
@@ -102,12 +102,12 @@ export default function CamerasAdminPage() {
     },
     {
       key: "light",
-      header: "Feu rouge",
-      sort: (camera) => (readZones(camera.roi_config).line ? 0 : 1),
+      header: "Zones",
+      sort: (camera) => (hasZones(camera.roi_config) ? 0 : 1),
       cell: (camera) => (
         <Button size="sm" render={<Link href={`/cameras/${camera.id}/feu-rouge`} />}>
           <TrafficCone />
-          {readZones(camera.roi_config).line ? "Modifier" : "Tracer"}
+          {hasZones(camera.roi_config) ? "Modifier" : "Tracer"}
         </Button>
       ),
     },
@@ -180,7 +180,7 @@ export default function CamerasAdminPage() {
         actions={(camera) => [
           { value: "live", label: "Voir le direct", icon: <Radio />, onSelect: () => liveModal.show(camera) },
           { value: "page", label: "Page caméra", icon: <ExternalLink />, onSelect: () => router.push(`/cameras/${camera.id}`) },
-          { value: "light", label: "Tracer le feu rouge", icon: <TrafficCone />, onSelect: () => router.push(`/cameras/${camera.id}/feu-rouge`) },
+          { value: "light", label: "Tracer les zones", icon: <TrafficCone />, onSelect: () => router.push(`/cameras/${camera.id}/feu-rouge`) },
           { value: "edit", label: "Modifier", icon: <Pencil />, onSelect: () => form.show(camera) },
           {
             value: "toggle",
@@ -267,7 +267,9 @@ export default function CamerasAdminPage() {
               onChange={(v) => {
                 set("camera_role", v);
                 if (!editing && ROLE_DEFAULT_INFRACTIONS[v]) {
-                  set("infraction_type_codes", ROLE_DEFAULT_INFRACTIONS[v]);
+                  // Never pre-select what the AI does not detect yet.
+                  const ready = infractions.data?.filter((item) => !isComing(item)).map((item) => item.code) ?? [];
+                  set("infraction_type_codes", ROLE_DEFAULT_INFRACTIONS[v].filter((code) => ready.includes(code)));
                 }
               }}
               options={CAMERA_ROLE_OPTIONS}
@@ -294,7 +296,11 @@ export default function CamerasAdminPage() {
                       }
                     />
                     {item.short_label}
-                    {item.is_active ? null : <span className="text-muted-foreground">(désactivée)</span>}
+                    {!item.is_active ? (
+                      <span className="text-muted-foreground">(désactivée)</span>
+                    ) : isComing(item) ? (
+                      <span className="text-muted-foreground">(à venir)</span>
+                    ) : null}
                   </label>
                 ))}
               </div>

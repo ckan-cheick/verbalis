@@ -77,7 +77,7 @@ INFRACTION_CATALOG = [
         "target_vehicles": "Tous véhicules",
         "legal_reference": "Code de la route du Mali (sens de circulation)",
         "required_evidence_kinds": ["CLIP_MP4", "SNAPSHOT_RAW", "SNAPSHOT_ANNOTATED", "PLATE_CROP"],
-        "pipeline_status": InfractionType.PipelineStatus.SCHEMA_READY,
+        "pipeline_status": InfractionType.PipelineStatus.ACTIVE_MVP,
         "requires_roi": True,
         "default_supervision_threshold": 0.78,
     },

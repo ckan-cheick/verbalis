@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/keyframery/skeleton";
 import { RoiEditorPanel } from "@/components/roi-editor-panel";
 import { useCameras } from "@/lib/admin";
 
-export default function RedLightPage() {
+export default function CameraZonesPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const cameras = useCameras();
@@ -27,8 +27,8 @@ export default function RedLightPage() {
         Page de la caméra
       </Link>
       <PageHeader
-        title="Tracer le feu rouge"
-        description="Montrez à l'IA où sont le feu et la ligne d'arrêt sur l'image de la caméra."
+        title="Tracer les zones"
+        description="Montrez à l'IA où sont le feu, la ligne d'arrêt et le sens autorisé sur l'image de la caméra."
       />
       {camera ? (
         <RoiEditorPanel

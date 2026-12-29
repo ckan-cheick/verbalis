@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from .detector import Detection
+from .line_crossing import DIRECTIONS, LineCrossing, parse_line
 
 
 @dataclass
@@ -16,47 +17,6 @@ class RedLightCrossingEvent:
     traffic_light_state: str
     red_confidence: float
     stop_line_crossed: bool
-
-
-def _segments_cross_side(
-    p1: Tuple[float, float],
-    p2: Tuple[float, float],
-    a: Tuple[float, float],
-    b: Tuple[float, float],
-    direction: str = "ANY",
-) -> bool:
-    """
-    Check if movement segment p1 -> p2 crosses line segment a -> b.
-    direction: 'ANY', 'TOP_TO_BOTTOM', 'BOTTOM_TO_TOP', or the side of the line a -> b the
-    vehicles drive to: 'FORWARD' / 'BACKWARD', which also work on a steep line.
-    """
-    def ccw(ax, ay, bx, by, cx, cy):
-        return (cy - ay) * (bx - ax) > (by - ay) * (cx - ax)
-
-    def intersects(p, q, r, s):
-        return (ccw(p[0], p[1], r[0], r[1], s[0], s[1]) != ccw(q[0], q[1], r[0], r[1], s[0], s[1])) and (
-            ccw(p[0], p[1], q[0], q[1], r[0], r[1]) != ccw(p[0], p[1], q[0], q[1], s[0], s[1])
-        )
-
-    if not intersects(p1, p2, a, b):
-        return False
-
-    if direction in ("FORWARD", "BACKWARD"):
-        side = (b[0] - a[0]) * (p2[1] - p1[1]) - (b[1] - a[1]) * (p2[0] - p1[0])
-        return side > 0 if direction == "FORWARD" else side < 0
-
-    dy = p2[1] - p1[1]
-    if direction == "TOP_TO_BOTTOM" and dy <= 1.0:
-        return False
-    if direction == "BOTTOM_TO_TOP" and dy >= -1.0:
-        return False
-    return True
-
-
-def _distance_to_line(p: Tuple[float, float], a: Tuple[float, float], b: Tuple[float, float]) -> float:
-    """Signed distance in pixels, positive on the FORWARD side of a -> b."""
-    length = max(1e-6, float(np.hypot(b[0] - a[0], b[1] - a[1])))
-    return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length
 
 
 def classify_traffic_light_crop(crop_bgr: np.ndarray) -> Tuple[str, float]:
@@ -113,17 +73,6 @@ def classify_traffic_light_crop(crop_bgr: np.ndarray) -> Tuple[str, float]:
     return best_state, round(float(confidence), 4)
 
 
-# A vehicle has crossed once it stands this far past the line, in vehicle heights. The box of a
-# car waiting at the line trembles, and gets shorter when another vehicle passes in front of it:
-# its bottom edge then goes past the line although the car did not move.
-CROSSING_MARGIN = 0.35
-# A vehicle driving away gets smaller but keeps its proportions; a half-hidden one gets flatter.
-# Below this share of its usual height/width ratio, wait for the box to be whole again.
-CROSSING_MIN_SHAPE = 0.85
-SHAPE_HISTORY = 15
-DIRECTIONS = ("ANY", "TOP_TO_BOTTOM", "BOTTOM_TO_TOP", "FORWARD", "BACKWARD")
-
-
 class RedLightAnalyzer:
     """
     Monitors a configured traffic light box (or auto-detected YOLOX traffic_light)
@@ -137,28 +86,13 @@ class RedLightAnalyzer:
         if isinstance(tl, list) and len(tl) == 4:
             self.traffic_light_box = [float(v) for v in tl]
 
-        self.stop_line: Optional[List[List[float]]] = None
-        sl = cfg.get("stop_line")
-        if (
-            isinstance(sl, list)
-            and len(sl) == 2
-            and isinstance(sl[0], list)
-            and isinstance(sl[1], list)
-            and len(sl[0]) == 2
-            and len(sl[1]) == 2
-        ):
-            self.stop_line = [[float(sl[0][0]), float(sl[0][1])], [float(sl[1][0]), float(sl[1][1])]]
-
+        self.stop_line = parse_line(cfg.get("stop_line"))
         direction = str(cfg.get("crossing_direction") or "ANY").upper()
         self.crossing_direction = direction if direction in DIRECTIONS else "ANY"
 
         self._history: Deque[Tuple[str, float]] = deque(maxlen=3)
         self._last_light_bbox_px: Optional[Tuple[int, int, int, int]] = None
-        self._track_prev_pos: Dict[int, Tuple[float, float]] = {}
-        self._crossed_tracks: set[int] = set()
-        # Tracks just past the line, with the red score at that moment (0 when not red).
-        self._crossing: Dict[int, Tuple[float, float]] = {}
-        self._track_shapes: Dict[int, Deque[float]] = {}
+        self._crossing = LineCrossing(self.stop_line, self.crossing_direction)
         self.current_state: str = "UNKNOWN"
         self.current_red_score: float = 0.0
 
@@ -225,50 +159,22 @@ class RedLightAnalyzer:
         bbox: Tuple[float, float, float, float],
         frame_shape: Tuple[int, int, int],
     ) -> Optional[RedLightCrossingEvent]:
-        h, w = frame_shape[:2]
-        curr = ((bbox[0] + bbox[2]) * 0.5, float(bbox[3]))
-        prev = self._track_prev_pos.get(track_id)
-        self._track_prev_pos[track_id] = curr
-        height = float(bbox[3] - bbox[1])
-        shape = height / max(1.0, float(bbox[2] - bbox[0]))
-        shapes = self._track_shapes.setdefault(track_id, deque(maxlen=SHAPE_HISTORY))
-        shapes.append(shape)
-
-        if prev is None or self.stop_line is None or track_id in self._crossed_tracks:
-            return None
-
-        a = (self.stop_line[0][0] * w, self.stop_line[0][1] * h)
-        b = (self.stop_line[1][0] * w, self.stop_line[1][1] * h)
-        distance = _distance_to_line(curr, a, b)
-        if track_id not in self._crossing:
-            if not _segments_cross_side(prev, curr, a, b, self.crossing_direction):
-                return None
-            side = 1.0 if distance >= 0 else -1.0
-            red_score = self.current_red_score if self.current_state == "RED" else 0.0
-            self._crossing[track_id] = (side, red_score)
-
-        side, red_score = self._crossing[track_id]
-        if distance * side < 0:
-            del self._crossing[track_id]  # It went back behind the line.
-            return None
-        if distance * side < CROSSING_MARGIN * height or shape < CROSSING_MIN_SHAPE * float(np.median(shapes)):
-            return None
         # What counts is the light at the moment the line was reached.
-        del self._crossing[track_id]
-        self._crossed_tracks.add(track_id)
-        if red_score < 0.55:
+        red_now = self.current_red_score if self.current_state == "RED" else 0.0
+        crossing = self._crossing.update(track_id, bbox, frame_shape, note=red_now)
+        if crossing is None or crossing.note < 0.55:
             return None
         return RedLightCrossingEvent(
             track_id=track_id,
             traffic_light_state="RED",
-            red_confidence=red_score,
+            red_confidence=crossing.note,
             stop_line_crossed=True,
         )
 
     @property
     def crossed_count(self) -> int:
         """Vehicles that crossed the line, whatever the light."""
-        return len(self._crossed_tracks)
+        return len(self._crossing.crossed)
 
     def draw_overlay(self, canvas: np.ndarray) -> np.ndarray:
         h, w = canvas.shape[:2]

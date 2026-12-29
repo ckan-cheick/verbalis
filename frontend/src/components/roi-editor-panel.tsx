@@ -7,6 +7,7 @@ import { SelectField } from "@/components/admin/fields";
 import { Notice } from "@/components/display";
 import { Button } from "@/components/keyframery/button";
 import { Checkbox } from "@/components/keyframery/checkbox";
+import { Tabs, TabsList, TabsTab } from "@/components/keyframery/tabs";
 import { toast } from "@/components/keyframery/toast";
 import { RoiCanvas } from "@/components/roi-canvas";
 import { send, useInfractionTypes } from "@/lib/admin";
@@ -18,14 +19,49 @@ import {
   CalibrationState,
   isBusy,
   LightState,
+  readWrongWay,
   readZones,
   useCalibration,
+  writeWrongWay,
   writeZones,
   Zones,
 } from "@/lib/calibration";
 import { cn } from "@/lib/utils";
 
-const RED_LIGHT = "RED_LIGHT";
+type Kind = "RED_LIGHT" | "WRONG_WAY";
+
+/** What changes between the two infractions that need zones. */
+const KINDS = {
+  RED_LIGHT: {
+    tab: "Feu rouge",
+    keys: ["traffic_light_box", "stop_line", "crossing_direction"],
+    read: readZones,
+    write: writeZones,
+    hint: "Glissez le cadre rouge sur le feu et la ligne jaune sur la ligne d'arrêt. La flèche montre où vont les véhicules.",
+    lineLabel: "Ligne d'arrêt",
+    placeLine: "Placer la ligne d'arrêt",
+    toggle: "Signaler les feux rouges franchis sur cette caméra",
+    noLine: "Sans ligne d'arrêt, rien ne sera signalé.",
+    turnedOff: "L'infraction « feu rouge » est désactivée : réactivez-la dans Administration, Infractions.",
+    savedOn: "signale maintenant les feux rouges franchis.",
+    savedOff: "ne signale pas les feux rouges.",
+  },
+  WRONG_WAY: {
+    tab: "Sens interdit",
+    keys: ["wrong_way_line", "allowed_direction"],
+    read: readWrongWay,
+    write: writeWrongWay,
+    hint: "Placez la ligne en travers des voies qui vont toutes dans le même sens, sans toucher les autres. La flèche montre le sens autorisé.",
+    lineLabel: "Ligne du sens interdit",
+    placeLine: "Placer la ligne",
+    toggle: "Signaler les véhicules en sens interdit sur cette caméra",
+    noLine: "Sans ligne, rien ne sera signalé.",
+    turnedOff: "L'infraction « sens interdit » est désactivée : réactivez-la dans Administration, Infractions.",
+    savedOn: "signale maintenant les véhicules en sens interdit.",
+    savedOff: "ne signale pas les véhicules en sens interdit.",
+  },
+} as const;
+
 const DEFAULT_BOX: Box = [0.46, 0.08, 0.52, 0.28];
 const DEFAULT_LINE: Zones["line"] = [
   [0.2, 0.65],
@@ -57,41 +93,61 @@ export function RoiEditorPanel({
   onRefresh: () => void;
 }) {
   const camera = cameras.find((c) => String(c.id) === selectedCameraId) ?? cameras[0];
+  // Open on the infraction this camera already has zones for.
+  const [kind, setKind] = useState<Kind>(() =>
+    readWrongWay(camera?.roi_config).line && !readZones(camera?.roi_config).line ? "WRONG_WAY" : "RED_LIGHT"
+  );
   if (!camera) return <Notice>Aucune caméra disponible pour le réglage.</Notice>;
   return (
-    // A new camera starts from its own settings.
-    <RoiEditor
-      key={camera.id}
-      camera={camera}
-      cameras={cameras}
-      onSelectCamera={onSelectCamera}
-      onRefresh={onRefresh}
-    />
+    <>
+      <Tabs value={kind} onValueChange={(next) => setKind(next as Kind)} className="mb-4">
+        <TabsList aria-label="Infraction à régler">
+          {(Object.keys(KINDS) as Kind[]).map((value) => (
+            <TabsTab key={value} value={value}>
+              {KINDS[value].tab}
+            </TabsTab>
+          ))}
+        </TabsList>
+      </Tabs>
+      {/* A new camera or infraction starts from its own settings. */}
+      <RoiEditor
+        key={`${camera.id}-${kind}`}
+        kind={kind}
+        camera={camera}
+        cameras={cameras}
+        onSelectCamera={onSelectCamera}
+        onRefresh={onRefresh}
+      />
+    </>
   );
 }
 
 function RoiEditor({
+  kind,
   camera,
   cameras,
   onSelectCamera,
   onRefresh,
 }: {
+  kind: Kind;
   camera: CameraInfo;
   cameras: CameraInfo[];
   onSelectCamera: (cameraId: string) => void;
   onRefresh: () => void;
 }) {
+  const text = KINDS[kind];
+  const isRedLight = kind === "RED_LIGHT";
   const queryClient = useQueryClient();
   const canEdit = hasPermission(getStoredUser(), "cameras:manage");
   const state = useCalibration(camera.id, canEdit);
   const calibration = state.data?.calibration ?? null;
   const sources = state.data?.sources ?? [];
   const busy = isBusy(state.data);
-  const turnedOff = useInfractionTypes().data?.some((type) => type.code === RED_LIGHT && !type.is_active) ?? false;
+  const turnedOff = useInfractionTypes().data?.some((type) => type.code === kind && !type.is_active) ?? false;
 
-  const [zones, setZones] = useState<Zones>(() => readZones(camera.roi_config));
+  const [zones, setZones] = useState<Zones>(() => text.read(camera.roi_config));
   const [enabled, setEnabled] = useState(
-    () => camera.infraction_types.some((type) => type.code === RED_LIGHT) || !readZones(camera.roi_config).line
+    () => camera.infraction_types.some((type) => type.code === kind) || !text.read(camera.roi_config).line
   );
   const [source, setSource] = useState("");
   const [ownImage, setOwnImage] = useState<string | null>(null);
@@ -112,7 +168,7 @@ function RoiEditor({
       if (calibration.mode === "SUGGEST") {
         setSuggestion(result);
         setZones((current) => ({
-          box: result.lights?.[0]?.box ?? current.box,
+          box: isRedLight ? result.lights?.[0]?.box ?? current.box : null,
           line: result.line?.stop_line ?? current.line,
           direction: result.line?.crossing_direction ?? current.direction,
         }));
@@ -124,7 +180,7 @@ function RoiEditor({
       setFailure(calibration.error);
       pending.current = null;
     }
-  }, [calibration]);
+  }, [calibration, isRedLight]);
 
   useEffect(() => {
     if (calibration?.status !== "PENDING") {
@@ -144,7 +200,7 @@ function RoiEditor({
       const next = await send<CalibrationState>("POST", `/cameras/${camera.id}/calibration/`, {
         mode,
         source: source || undefined,
-        roi_config: writeZones(zones),
+        roi_config: text.write(zones),
       });
       pending.current = { id: next.calibration!.id, zones: JSON.stringify(zones) };
       waitingSince.current = Date.now();
@@ -160,15 +216,17 @@ function RoiEditor({
   async function save() {
     setSaving(true);
     try {
-      const codes = camera.infraction_types.map((type) => type.code).filter((code) => code !== RED_LIGHT);
+      const codes = camera.infraction_types.map((type) => type.code).filter((code) => code !== kind);
+      // The zones of the other infraction stay as they are.
+      const others = Object.entries(camera.roi_config ?? {}).filter(([key]) => !(text.keys as readonly string[]).includes(key));
       await send("PATCH", `/cameras/${camera.id}/`, {
-        roi_config: writeZones(zones),
-        infraction_type_codes: enabled ? [...codes, RED_LIGHT] : codes,
+        roi_config: { ...Object.fromEntries(others), ...text.write(zones) },
+        infraction_type_codes: enabled ? [...codes, kind] : codes,
       });
       toast.success("Réglage enregistré", {
         description: enabled && !turnedOff
-          ? `${camera.code} signale maintenant les feux rouges franchis.`
-          : `${camera.code} ne signale pas les feux rouges.`,
+          ? `${camera.code} ${text.savedOn}`
+          : `${camera.code} ${text.savedOff}`,
       });
       onRefresh();
     } catch (err) {
@@ -191,12 +249,12 @@ function RoiEditor({
   }
 
   const image = ownImage ?? state.data?.image_url ?? camera.live_frame_url;
-  const saved = readZones(camera.roi_config);
+  const saved = text.read(camera.roi_config);
   const changed =
     JSON.stringify(saved) !== JSON.stringify(zones) ||
-    enabled !== camera.infraction_types.some((type) => type.code === RED_LIGHT);
+    enabled !== camera.infraction_types.some((type) => type.code === kind);
   const tested = test && test.zones === JSON.stringify(zones) ? test.result : null;
-  const otherLights = (suggestion?.lights ?? [])
+  const otherLights = (isRedLight ? suggestion?.lights ?? [] : [])
     .map((light) => light.box)
     .filter((box) => JSON.stringify(box) !== JSON.stringify(zones.box));
   const working = busy || asking;
@@ -212,6 +270,7 @@ function RoiEditor({
               zones={zones}
               onChange={setZones}
               otherLights={otherLights}
+              lineLabel={text.lineLabel}
               disabled={!canEdit || working}
             />
           ) : (
@@ -226,9 +285,7 @@ function RoiEditor({
           )}
         </div>
         {image && canEdit ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Glissez le cadre rouge sur le feu et la ligne jaune sur la ligne d&apos;arrêt. La flèche montre où vont les véhicules.
-          </p>
+          <p className="mt-2 text-xs text-muted-foreground">{text.hint}</p>
         ) : null}
       </div>
 
@@ -265,7 +322,7 @@ function RoiEditor({
                 <ScanSearch />
                 {busy && calibration?.mode === "SUGGEST" ? "Recherche en cours…" : "Trouver automatiquement"}
               </Button>
-              {suggestion ? <SuggestionSummary result={suggestion} /> : null}
+              {suggestion ? <SuggestionSummary result={suggestion} kind={kind} /> : null}
               <label className="flex w-fit cursor-pointer items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 focus-within:underline hover:underline">
                 <Upload className="size-3.5" aria-hidden />
                 Importer une photo et placer à la main
@@ -276,7 +333,7 @@ function RoiEditor({
             {image ? (
               <Step number={2} title="Vérifier et ajuster">
                 <div className="flex flex-wrap gap-2">
-                  {zones.box ? null : (
+                  {zones.box || !isRedLight ? null : (
                     <Button size="sm" disabled={working} onClick={() => setZones({ ...zones, box: DEFAULT_BOX })}>
                       Placer le feu
                     </Button>
@@ -298,11 +355,11 @@ function RoiEditor({
                       disabled={working}
                       onClick={() => setZones({ ...zones, line: DEFAULT_LINE, direction: "BACKWARD" })}
                     >
-                      Placer la ligne d&apos;arrêt
+                      {text.placeLine}
                     </Button>
                   )}
                 </div>
-                {zones.line ? (
+                {zones.line && isRedLight ? (
                   <label className="flex items-center gap-2">
                     <Checkbox
                       checked={zones.direction === "ANY"}
@@ -314,7 +371,7 @@ function RoiEditor({
                     Compter les deux sens
                   </label>
                 ) : null}
-                {zones.line && !zones.box ? (
+                {zones.line && !zones.box && isRedLight ? (
                   <p className="text-xs text-muted-foreground">
                     Sans cadre, l&apos;IA cherche le feu à chaque image. Le placer est plus sûr.
                   </p>
@@ -329,7 +386,7 @@ function RoiEditor({
                   {busy && calibration?.mode === "TEST" ? "Test en cours…" : "Tester ce réglage"}
                 </Button>
                 {tested ? (
-                  <TestSummary result={tested} />
+                  isRedLight ? <TestSummary result={tested} /> : <WrongWaySummary result={tested} />
                 ) : (
                   <p className="text-xs text-muted-foreground">
                     30 secondes de circulation sont analysées. Aucun dossier n&apos;est créé.
@@ -355,15 +412,13 @@ function RoiEditor({
                   onCheckedChange={(checked) => setEnabled(checked === true)}
                   className="mt-0.5"
                 />
-                Signaler les feux rouges franchis sur cette caméra
+                {text.toggle}
               </label>
               {enabled && turnedOff ? (
-                <Notice tone="warning">
-                  L&apos;infraction « feu rouge » est désactivée : réactivez-la dans Administration, Infractions.
-                </Notice>
+                <Notice tone="warning">{text.turnedOff}</Notice>
               ) : null}
               {enabled && !zones.line ? (
-                <p className="text-xs text-muted-foreground">Sans ligne d&apos;arrêt, rien ne sera signalé.</p>
+                <p className="text-xs text-muted-foreground">{text.noLine}</p>
               ) : null}
               <div className="flex gap-2">
                 <Button
@@ -377,7 +432,7 @@ function RoiEditor({
                 </Button>
                 <Button
                   disabled={saving || working || (!zones.box && !zones.line)}
-                  onClick={() => setZones({ box: null, line: null, direction: "ANY" })}
+                  onClick={() => setZones(text.read({}))}
                 >
                   Effacer
                 </Button>
@@ -403,8 +458,17 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 const MOVING = "La caméra bouge : les zones ne resteront pas en place. Fixez-la, puis recommencez.";
 
-function SuggestionSummary({ result }: { result: CalibrationResult }) {
+function SuggestionSummary({ result, kind }: { result: CalibrationResult; kind: Kind }) {
   if (result.camera_moves) return <Notice tone="danger">{MOVING}</Notice>;
+  if (kind === "WRONG_WAY") {
+    return result.line ? (
+      <Notice tone="warning">
+        Ligne placée, avec la flèche dans le sens suivi par la plupart des véhicules. Vérifiez que c&apos;est bien le sens autorisé.
+      </Notice>
+    ) : (
+      <Notice>Pas assez de véhicules pour deviner la ligne. Placez-la à la main.</Notice>
+    );
+  }
   const lights = result.lights ?? [];
   const colours = lights[0] ? seenColours(lights[0].states) : [];
   return (
@@ -468,5 +532,28 @@ function TestSummary({ result }: { result: CalibrationResult }) {
       <p className="text-xs text-muted-foreground">Couleur lue sur le feu pendant {result.seconds} s</p>
       <Notice tone={tone}>{message}</Notice>
     </div>
+  );
+}
+
+function WrongWaySummary({ result }: { result: CalibrationResult }) {
+  const right = result.right_way ?? 0;
+  const wrong = result.wrong_way ?? 0;
+  if (result.camera_moves) return <Notice tone="danger">{MOVING}</Notice>;
+  if (right + wrong === 0) {
+    return (
+      <Notice tone="warning">
+        {result.vehicles
+          ? `Aucun des ${result.vehicles} véhicules vus n'a franchi la ligne. Vérifiez sa place.`
+          : "Aucun véhicule n'est passé pendant le test. Recommencez quand il y a de la circulation."}
+      </Notice>
+    );
+  }
+  const counted = `${plural(right, "véhicule", "véhicules")} dans le bon sens, ${wrong} en sens interdit.`;
+  return wrong > right ? (
+    <Notice tone="danger">
+      {counted} La flèche est peut-être à l&apos;envers, ou la ligne touche des voies de sens contraire.
+    </Notice>
+  ) : (
+    <Notice tone="ok">Le réglage fonctionne : {counted}</Notice>
   );
 }

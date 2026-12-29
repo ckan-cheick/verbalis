@@ -1,4 +1,4 @@
-"""Red-light setup: the worker looks at the camera, proposes the zones, or tries them out."""
+"""Red-light and wrong-way setup: the worker looks at the camera, proposes the zones, or tries them out."""
 
 from __future__ import annotations
 
@@ -104,10 +104,8 @@ class CameraCalibrationView(APIView):
         roi_config = {}
         if mode == CameraCalibration.Mode.TEST:
             roi_config = CameraSerializer().validate_roi_config(request.data.get("roi_config"))
-            if not roi_config.get("stop_line"):
-                return Response(
-                    {"detail": "Tracez d'abord la ligne d'arrêt."}, status=status.HTTP_400_BAD_REQUEST
-                )
+            if not (roi_config.get("stop_line") or roi_config.get("wrong_way_line")):
+                return Response({"detail": "Tracez d'abord la ligne."}, status=status.HTTP_400_BAD_REQUEST)
 
         videos = _videos(camera)
         wanted = request.data.get("source") or (STREAM if camera.stream_url else str(videos[0].id) if videos else "")

@@ -17,7 +17,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import UserSession
 from audit.models import AuditLog
-from cameras.models import InfractionType
+from cameras.models import Camera, InfractionType
 from dossiers.minio_client import ensure_worm_bucket, get_s3_client
 from dossiers.models import Dossier, EvidenceFile, VideoJob
 from registry.models import SyntheticOwner, SyntheticVehicle
@@ -462,6 +462,57 @@ def test_red_light_setup(admin, geo, settings, tmp_path):  # noqa: F811
     assert APIClient().get(live_sig).status_code == 403
 
     assert client.patch(f"/api/cameras/{camera.id}/", {"roi_config": zones}, format="json").status_code == 200
+
+
+def test_wrong_way_setup(admin, geo):  # noqa: F811
+    client, camera = admin[0], geo["camera"]
+    camera.stream_url = "loop://a.mp4"
+    camera.save()
+    InfractionType.objects.update_or_create(
+        code="WRONG_WAY", defaults={"label": "Sens interdit", "short_label": "Sens interdit"}
+    )
+    line = [[0.1, 0.5], [0.9, 0.5]]
+
+    def save(roi_config):
+        body = {"roi_config": roi_config, "infraction_type_codes": ["WRONG_WAY"]}
+        return client.patch(f"/api/cameras/{camera.id}/", body, format="json")
+
+    # A line without its allowed direction would accuse nobody, or everybody.
+    for bad in (
+        {"wrong_way_line": line},
+        {"wrong_way_line": line, "allowed_direction": "ANY"},
+        {"wrong_way_line": [[0.1, 2]], "allowed_direction": "FORWARD"},
+    ):
+        assert save(bad).status_code == 400, bad
+    zones = {"wrong_way_line": line, "allowed_direction": "FORWARD"}
+    assert save(zones).data["roi_config"] == zones
+
+    url = f"/api/cameras/{camera.id}/calibration/"
+    assert client.post(url, {"mode": "TEST", "roi_config": zones}, format="json").status_code == 201
+    claimed = APIClient().post("/api/internal/calibrations/claim/", **WORKER).data["calibration"]
+    assert claimed["roi_config"] == zones
+
+
+def test_demo_cameras_only_promise_what_the_ai_detects(settings):
+    from pathlib import Path
+
+    from cameras.ai_status import active_infractions
+    from cameras.serializers import CameraSerializer
+
+    call_command("init_mvp")
+    active = set(active_infractions().values_list("code", flat=True))
+    assert active == {"NO_HELMET_MOTO", "RED_LIGHT", "WRONG_WAY"}
+    shown = set()
+    for camera in Camera.objects.all():
+        codes = set(camera.infraction_types.values_list("code", flat=True))
+        assert codes and codes <= active, camera.code
+        shown |= codes
+        CameraSerializer().validate_roi_config(camera.roi_config)
+        assert bool(camera.roi_config.get("stop_line")) == ("RED_LIGHT" in codes)
+        assert bool(camera.roi_config.get("wrong_way_line")) == ("WRONG_WAY" in codes)
+        if camera.stream_url:
+            assert (Path(settings.DATA_DIR) / "videos" / camera.stream_url.removeprefix("loop://")).is_file()
+    assert shown == active
 
 
 def test_red_light_setup_is_for_administrators_and_does_not_hang(admin, geo):  # noqa: F811

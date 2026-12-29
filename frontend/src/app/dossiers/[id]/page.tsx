@@ -174,6 +174,9 @@ function Analysis({ dossier }: { dossier: DossierDetail }) {
     if (rawPreds.stop_line_crossed) {
       signalRows.push({ label: "Ligne d'effet franchie", value: "Oui" });
     }
+    if (rawPreds.wrong_way) {
+      signalRows.push({ label: "Sens de circulation", value: "Contraire au sens autorisé" });
+    }
     if (typeof rawPreds.cabin_visible_score === "number") {
       signalRows.push({ label: "Visibilité habitacle (SigLIP 2)", value: formatPct(rawPreds.cabin_visible_score) });
     }

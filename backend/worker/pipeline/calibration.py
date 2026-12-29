@@ -18,8 +18,10 @@ import requests
 
 from .detector import Detection, YoloxDetector
 from .live_stream import VEHICLE_CLASSES, _encode_jpeg, open_stream, read_snapshot
+from .line_crossing import LineCrossing
 from .red_light import RedLightAnalyzer, classify_traffic_light_crop
 from .tracker import ByteTracker
+from .wrong_way import WrongWayAnalyzer
 
 logger = logging.getLogger("worker.calibration")
 
@@ -323,6 +325,8 @@ def _count(states: List[str]) -> Dict[str, int]:
 
 def try_zones(detector: YoloxDetector, frames: List[bytes], lock, roi_config: Dict[str, Any]) -> Dict[str, Any]:
     """Run the real analysis on the sample, without creating any dossier."""
+    if roi_config.get("wrong_way_line"):
+        return _try_wrong_way(detector, frames, lock, roi_config)
     analyzer = RedLightAnalyzer(roi_config)
     states: List[str] = []
     seen: Dict[int, int] = {}
@@ -339,6 +343,23 @@ def try_zones(detector: YoloxDetector, frames: List[bytes], lock, roi_config: Di
         "vehicles": sum(count >= 4 for count in seen.values()),
         "crossed": analyzer.crossed_count,
         "crossed_on_red": on_red,
+        "seconds": round(len(frames) / SAMPLE_FPS),
+    }
+
+
+def _try_wrong_way(detector: YoloxDetector, frames: List[bytes], lock, roi_config: Dict[str, Any]) -> Dict[str, Any]:
+    analyzer = WrongWayAnalyzer(roi_config)
+    allowed = LineCrossing(analyzer.line, str(analyzer.allowed_direction))
+    seen: Dict[int, int] = {}
+    for _index, frame, _dets, tracks in _watch(detector, frames, lock):
+        for track in tracks:
+            seen[track.track_id] = seen.get(track.track_id, 0) + 1
+            analyzer.check(track.track_id, track.bbox, frame.shape)
+            allowed.update(track.track_id, track.bbox, frame.shape)
+    return {
+        "vehicles": sum(count >= 4 for count in seen.values()),
+        "right_way": len(allowed.crossed),
+        "wrong_way": len(analyzer.reported),
         "seconds": round(len(frames) / SAMPLE_FPS),
     }
 
