@@ -10,6 +10,8 @@ Verbalis analyse des vidéos de circulation, repère les infractions (moto sans 
 
 > **In English:** Verbalis is a road-safety prototype for Mali. It detects traffic violations in video on a plain CPU, reads licence plates and builds tamper-evident case files that a human officer must review. Django, PostGIS, MinIO, ONNX Runtime and Next.js. MIT licensed. All people, plates and vehicles are fictional.
 
+**Voir la présentation en ligne : [verbalis-system.vercel.app](https://verbalis-system.vercel.app)**
+
 ![Dossier d'infraction : preuves, plaque et décision de l'agent](docs/images/dossier.png)
 
 | File des dossiers | Carte des caméras |

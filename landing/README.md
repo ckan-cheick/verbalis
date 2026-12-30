@@ -4,6 +4,8 @@ Site d'une page, séparé de l'application (`../frontend`). Le défilement fait 
 
 Next.js 16, React 19, Tailwind CSS 4, Three.js et GSAP.
 
+En ligne : https://verbalis-system.vercel.app
+
 ## Lancer
 
 ```bash
@@ -16,11 +18,11 @@ Puis ouvrir http://localhost:3210. Ce port évite celui de l'application.
 ## Mettre en ligne
 
 ```bash
-NEXT_PUBLIC_SITE_URL=https://votre-domaine npm run build
+npm run build
 npm run start
 ```
 
-`NEXT_PUBLIC_SITE_URL` sert à l'image affichée quand on partage le lien. Sans cette adresse, l'image pointe vers votre ordinateur.
+L'adresse publique est dans `src/lib/site.ts`. Elle sert au lien et à l'image affichés quand on partage la page. Pour un autre domaine, changez-la ou définissez `NEXT_PUBLIC_SITE_URL` avant le build.
 
 ## Où modifier
 
