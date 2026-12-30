@@ -1,7 +1,7 @@
-# Configuration reverse-proxy HTTPS automatique (Caddy) pour Siraba
-# Remplacez siraba.exemple.ml par votre nom de domaine public.
+# Configuration reverse-proxy HTTPS automatique (Caddy) pour Verbalis
+# Remplacez verbalis.exemple.ml par votre nom de domaine public.
 
-{$SIRABA_DOMAIN:localhost} {
+{$VERBALIS_DOMAIN:localhost} {
     encode gzip zstd
 
     header {

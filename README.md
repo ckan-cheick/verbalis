@@ -1,14 +1,14 @@
-# Siraba — Surveillance routière intelligente (Mali)
+# Verbalis — Surveillance routière intelligente (Mali)
 
-[![Installation et tests](https://github.com/ckan-cheick/siraba-surveillance/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ckan-cheick/siraba-surveillance/actions/workflows/ci.yml)
+[![Installation et tests](https://github.com/ckan-cheick/verbalis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ckan-cheick/verbalis/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/Python-Django%205-0C4B33)
 ![Next.js](https://img.shields.io/badge/Next.js-15-black)
 ![ONNX Runtime](https://img.shields.io/badge/IA-ONNX%20Runtime%20CPU-005CED)
 
-Siraba analyse des vidéos de circulation, repère les infractions (moto sans casque, feu rouge, sens interdit), lit la plaque et prépare un dossier avec ses preuves. **Un agent humain décide toujours** : aucune sanction n'est automatique.
+Verbalis analyse des vidéos de circulation, repère les infractions (moto sans casque, feu rouge, sens interdit), lit la plaque et prépare un dossier avec ses preuves. **Un agent humain décide toujours** : aucune sanction n'est automatique.
 
-> **In English:** Siraba is a road-safety prototype for Mali. It detects traffic violations in video on a plain CPU, reads licence plates and builds tamper-evident case files that a human officer must review. Django, PostGIS, MinIO, ONNX Runtime and Next.js. MIT licensed. All people, plates and vehicles are fictional.
+> **In English:** Verbalis is a road-safety prototype for Mali. It detects traffic violations in video on a plain CPU, reads licence plates and builds tamper-evident case files that a human officer must review. Django, PostGIS, MinIO, ONNX Runtime and Next.js. MIT licensed. All people, plates and vehicles are fictional.
 
 ![Dossier d'infraction : preuves, plaque et décision de l'agent](docs/images/dossier.png)
 
@@ -61,8 +61,8 @@ Toutes les plaques, propriétaires et véhicules sont **fictifs**. Un usage rée
 Il faut [Docker Desktop](https://www.docker.com/products/docker-desktop/) (démarré), [Git](https://git-scm.com/), une connexion Internet et environ 10 Go libres.
 
 ```bash
-git clone https://github.com/ckan-cheick/siraba-surveillance.git
-cd siraba-surveillance
+git clone https://github.com/ckan-cheick/verbalis.git
+cd verbalis
 cp .env.example .env
 docker compose up -d --build
 ```
@@ -161,7 +161,7 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-fil
 docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml --env-file .env.prod exec api python manage.py createsuperuser
 ```
 
-L'API refuse de démarrer si un secret est resté à sa valeur de démonstration. Aucun compte ni donnée fictive n'est créé, et les volumes (`siraba-prod_*`) sont distincts de ceux de la démo.
+L'API refuse de démarrer si un secret est resté à sa valeur de démonstration. Aucun compte ni donnée fictive n'est créé, et les volumes (`verbalis-prod_*`) sont distincts de ceux de la démo.
 
 Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.env.prod` et **supprime définitivement** les preuves expirées, y compris celles des dossiers que personne n'a examinés à temps. La fiche du dossier, ses décisions et le journal d'audit restent. La démo ne lance pas ce service.
 
@@ -173,6 +173,7 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 - **Backend (`backend/api/`)** : Django 5 + DRF + GeoDjango (PostGIS), Argon2, 2FA TOTP, JWT, journal d'audit chaîné SHA-256 protégé par trigger PostgreSQL. Django est la **seule API**.
 - **Preuves** : MinIO (S3) avec `Object Lock (GOVERNANCE)` et URLs signées courtes supportant `HTTP 206 Range`.
 - **Interface (`frontend/`)** : Next.js 15, TypeScript, Tailwind CSS, composants Keyframery et shadcn/ui, TanStack Query v5.
+- **Page de présentation (`landing/`)** : site séparé, Next.js 16, Three.js et GSAP. Voir [landing/README.md](landing/README.md).
 - **Données (`data/`)** : modèles ONNX, vidéos de test (`ground_truth.json`, `cvat_annotations.xml`), registre synthétique `plates_fictives.json`.
 
 ## Avis de contravention
@@ -189,7 +190,7 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 
 ## Contribuer
 
-Les idées, signalements et corrections sont les bienvenus : ouvrez une [issue](https://github.com/ckan-cheick/siraba-surveillance/issues) ou une « pull request ». Avant d'envoyer du code, lancez les tests de la section 4. Ne joignez jamais de vraie plaque, de vrai visage ni de donnée personnelle.
+Les idées, signalements et corrections sont les bienvenus : ouvrez une [issue](https://github.com/ckan-cheick/verbalis/issues) ou une « pull request ». Avant d'envoyer du code, lancez les tests de la section 4. Ne joignez jamais de vraie plaque, de vrai visage ni de donnée personnelle.
 
 ## Licence
 

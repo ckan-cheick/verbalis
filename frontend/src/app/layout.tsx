@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Providers } from "@/components/providers";
 
 export const metadata: Metadata = {
-  title: "Surveillance Routière Intelligente (Mali) — MVP",
+  title: "Verbalis — Surveillance routière intelligente (Mali)",
   description: "Plateforme de détection assistée par IA avec validation humaine obligatoire. L'IA signale, l'agent décide.",
 };
 

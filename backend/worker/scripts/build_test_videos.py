@@ -238,7 +238,7 @@ def download_wikimedia_clip() -> pathlib.Path | None:
     url = "https://upload.wikimedia.org/wikipedia/commons/9/99/Traffic-d7-high.webm"
     try:
         print("[DOWN] Downloading CC BY-SA 4.0 real street traffic clip from Wikimedia Commons...")
-        req = urllib.request.Request(url, headers={"User-Agent": "SurveillanceRoutiereMVP/1.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "Verbalis/1.0"})
         with urllib.request.urlopen(req, timeout=60) as resp, tmp_webm.open("wb") as out:
             out.write(resp.read())
         subprocess.run(

@@ -127,5 +127,5 @@ class AuditExportCSVView(APIView):
             ip_address=get_client_ip(request),
         )
         resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
-        resp["Content-Disposition"] = 'attachment; filename="siraba-audit.csv"'
+        resp["Content-Disposition"] = 'attachment; filename="verbalis-audit.csv"'
         return resp

@@ -1,4 +1,4 @@
-# Fiches Modèles & Licences — Surveillance Routière Intelligente (Mali) MVP
+# Fiches Modèles & Licences — Verbalis
 
 > **Avertissement fondamental** : Aucun modèle de ce pipeline ne constitue une preuve juridique ni un outil de sanction automatique. **L'IA signale, l'agent décide.** Toute décision requiert une validation humaine motivée, et tout déploiement réel au Mali exige l'autorisation préalable des autorités compétentes (protection des données personnelles, cadre légal de la vidéosurveillance et de la verbalisation).
 

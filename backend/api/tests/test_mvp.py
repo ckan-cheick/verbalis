@@ -217,7 +217,7 @@ def test_registry_synthetic_lookup_exact_and_fuzzy():
 def test_minio_worm_object_lock_sha256_and_range_streaming():
     ensure_worm_bucket()
     client_s3 = get_s3_client()
-    payload = b"SURVEILLANCE-MALI-MVP-EVIDENCE-" * 100
+    payload = b"VERBALIS-MVP-EVIDENCE-" * 100
     sha = hashlib.sha256(payload).hexdigest()
     key = f"tests/{uuid.uuid4().hex}.bin"
     retain_until = datetime.now(dt_timezone.utc) + timedelta(days=2)

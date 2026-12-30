@@ -38,4 +38,5 @@ data/datasets/
 Thumbs.db
 desktop.ini
 .vscode/
+.claude/
 .idea/

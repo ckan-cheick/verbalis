@@ -118,8 +118,8 @@ class User(AbstractUser):
 
     def get_totp_uri(self) -> str:
         return pyotp.TOTP(self.totp_secret).provisioning_uri(
-            name=f"{self.username}@surveillance-routiere.ml",
-            issuer_name="Surveillance Routiere ML (MVP)",
+            name=self.username,
+            issuer_name="Verbalis",
         )
 
     def verify_totp(self, code: str) -> bool:

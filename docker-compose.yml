@@ -1,4 +1,4 @@
-name: siraba
+name: verbalis
 
 services:
   postgres:
@@ -34,7 +34,7 @@ services:
       - miniodata:/data
 
   api:
-    image: siraba-api:latest
+    image: verbalis-api:latest
     build:
       context: ./backend/api
     container_name: sr-api
@@ -59,7 +59,7 @@ services:
 
   # Télécharge et contrôle les modèles d'IA qui manquent, puis s'arrête.
   models:
-    image: siraba-worker:latest
+    image: verbalis-worker:latest
     build:
       context: ./backend/worker
     container_name: sr-models
@@ -70,7 +70,7 @@ services:
 
   # Télécharge le fond de carte du Mali s'il manque, puis s'arrête.
   map:
-    image: siraba-worker:latest
+    image: verbalis-worker:latest
     build:
       context: ./backend/worker
     container_name: sr-map
@@ -80,7 +80,7 @@ services:
     command: ["python", "scripts/download_map.py"]
 
   worker:
-    image: siraba-worker:latest
+    image: verbalis-worker:latest
     build:
       context: ./backend/worker
     container_name: sr-worker
@@ -100,7 +100,7 @@ services:
     command: ["python", "main.py"]
 
   web:
-    image: siraba-frontend:latest
+    image: verbalis-frontend:latest
     build:
       context: ./frontend
       args:

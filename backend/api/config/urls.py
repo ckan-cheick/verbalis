@@ -58,7 +58,7 @@ def health_view(request):
     return Response(
         {
             "status": "ok" if db_ok else "degraded",
-            "service": "surveillance-routiere-api",
+            "service": "verbalis-api",
             "database_ok": db_ok,
             "minio_ok": minio_ok,
             "postgis_version": postgis_version,

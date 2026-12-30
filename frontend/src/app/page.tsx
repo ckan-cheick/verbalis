@@ -140,7 +140,7 @@ export default function QueuePage() {
     setExporting(true);
     try {
       const params = dossierParams({ ...filters, q });
-      await downloadAuthenticatedFile(`/dossiers/export/csv/?${params.toString()}`, "siraba-dossiers.csv");
+      await downloadAuthenticatedFile(`/dossiers/export/csv/?${params.toString()}`, "verbalis-dossiers.csv");
       toast.success("Export CSV téléchargé");
     } catch (err) {
       toast.error("Export CSV impossible", {

@@ -22,7 +22,7 @@ from cameras.models import Camera
 
 from .models import Dossier
 
-LIVE_SSE_SALT = "siraba.live.sse.v1"
+LIVE_SSE_SALT = "verbalis.live.sse.v1"
 LIVE_TICKET_MAX_AGE = 300
 SSE_STREAM_DURATION_SECONDS = 50
 SSE_POLL_INTERVAL_SECONDS = 2.0

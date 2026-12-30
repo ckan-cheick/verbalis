@@ -72,7 +72,7 @@ export default function AuditPage() {
       const params = new URLSearchParams();
       if (action !== ALL) params.set("action", action);
       if (query) params.set("q", query);
-      await downloadAuthenticatedFile(`/audit/export/csv/?${params.toString()}`, "siraba-audit.csv");
+      await downloadAuthenticatedFile(`/audit/export/csv/?${params.toString()}`, "verbalis-audit.csv");
       toast.success("Export CSV du journal téléchargé");
     } catch (error) {
       toast.error("Export CSV impossible", { description: error instanceof Error ? error.message : undefined });

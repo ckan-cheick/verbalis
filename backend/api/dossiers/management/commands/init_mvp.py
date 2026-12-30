@@ -23,7 +23,7 @@ DEMO_USERS = [
         "role": "AGENT",
         "first_name": "Amadou",
         "last_name": "Coulibaly (Démo)",
-        "email": "agent1@demo.surveillance.ml",
+        "email": "agent1@demo.verbalis.local",
         "badge_number": "ML-AGT-001",
         "totp_secret": "JBSWY3DPEHPK3PXP",
         "is_staff": False,
@@ -35,7 +35,7 @@ DEMO_USERS = [
         "role": "SUPERVISOR",
         "first_name": "Aïssa",
         "last_name": "Diakité (Démo)",
-        "email": "superviseur1@demo.surveillance.ml",
+        "email": "superviseur1@demo.verbalis.local",
         "badge_number": "ML-SUP-001",
         "totp_secret": "KRSXG5CTMVRXEZLU",
         "is_staff": True,
@@ -47,7 +47,7 @@ DEMO_USERS = [
         "role": "ADMIN",
         "first_name": "Ousmane",
         "last_name": "Konaté (Démo)",
-        "email": "admin1@demo.surveillance.ml",
+        "email": "admin1@demo.verbalis.local",
         "badge_number": "ML-ADM-001",
         "totp_secret": "MFRGGZDFMZTWQ2LK",
         "is_staff": True,
@@ -452,7 +452,7 @@ class Command(BaseCommand):
                 actor_role_override="SYSTEM",
                 target_type="SYSTEM",
                 target_id="MVP-MALI-2026",
-                reason="Initialisation du MVP Siraba (PostGIS Mali 20 régions, catalogue multi-infractions, MinIO WORM, comptes démo 2FA).",
+                reason="Initialisation du MVP Verbalis (PostGIS Mali 20 régions, catalogue multi-infractions, MinIO WORM, comptes démo 2FA).",
                 metadata={
                     "regions": Region.objects.count(),
                     "sites": Site.objects.count(),
@@ -461,4 +461,4 @@ class Command(BaseCommand):
                     "synthetic_vehicles": SyntheticVehicle.objects.count(),
                 },
             )
-        self.stdout.write(self.style.SUCCESS("Bootstrap Siraba terminé avec succès."))
+        self.stdout.write(self.style.SUCCESS("Bootstrap Verbalis terminé avec succès."))

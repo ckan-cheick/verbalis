@@ -17,7 +17,7 @@ PROD_SECRETS = {
     "DJANGO_DEBUG": "False",
     "DJANGO_SECRET_KEY": "k" * 64,
     "POSTGRES_PASSWORD": "pg-strong-password",
-    "MINIO_ROOT_USER": "siraba-storage",
+    "MINIO_ROOT_USER": "verbalis-storage",
     "MINIO_ROOT_PASSWORD": "minio-strong-password",
     "WORKER_API_TOKEN": "worker-strong-token",
 }

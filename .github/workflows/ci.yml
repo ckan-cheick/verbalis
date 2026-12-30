@@ -1,4 +1,4 @@
-# Installe Siraba comme sur un PC neuf (mêmes commandes que le README), puis lance tous les tests.
+# Installe Verbalis comme sur un PC neuf (mêmes commandes que le README), puis lance tous les tests.
 name: Installation et tests
 
 on:

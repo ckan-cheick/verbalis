@@ -307,7 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <FileSearch className="size-[18px]" />
               </span>
               <span className="truncate text-sm font-semibold tracking-tight group-data-collapsed/sidebar:hidden">
-                Surveillance Mali
+                Verbalis
               </span>
             </Link>
           </SidebarHeader>

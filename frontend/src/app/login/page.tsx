@@ -128,7 +128,7 @@ export default function LoginPage() {
                 <FileSearch className="size-[18px]" />
               </span>
               <span className="text-sm font-semibold tracking-tight text-white/95">
-                Surveillance Mali
+                Verbalis
               </span>
             </div>
             <div className="max-w-md space-y-1.5">
@@ -151,7 +151,7 @@ export default function LoginPage() {
               <FileSearch className="size-5" />
             </span>
             <h1 className="text-xl font-semibold tracking-tight">
-              {step === "credentials" ? "Surveillance Mali" : "Code de vérification"}
+              {step === "credentials" ? "Verbalis" : "Code de vérification"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {step === "credentials"

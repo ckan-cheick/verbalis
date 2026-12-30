@@ -145,7 +145,7 @@ def build_dossier_pdf(dossier: Dossier, actor_username: str) -> bytes:
         topMargin=12 * mm,
         bottomMargin=14 * mm,
         title=f"Dossier probatoire {dossier.reference}",
-        author="Siraba — Surveillance Routière Intelligente (Mali)",
+        author="Verbalis — Surveillance Routière Intelligente (Mali)",
     )
     content_width = A4[0] - 2 * margin
 
@@ -209,7 +209,7 @@ def build_dossier_pdf(dossier: Dossier, actor_username: str) -> bytes:
     story.append(
         Paragraph(
             _pdf_text(
-                f"SIRABA (Mali) | Référence : {dossier.reference} | Statut : {dossier.get_status_display()} "
+                f"VERBALIS (Mali) | Référence : {dossier.reference} | Statut : {dossier.get_status_display()} "
                 f"| Exporté le {_fmt_dt(timezone.now())} par {actor_username}"
             ),
             styles["subtitle"],
@@ -597,5 +597,5 @@ class DossierExportCSVView(APIView):
             ip_address=get_client_ip(request),
         )
         resp = HttpResponse(buf.getvalue(), content_type="text/csv; charset=utf-8")
-        resp["Content-Disposition"] = 'attachment; filename="siraba-dossiers.csv"'
+        resp["Content-Disposition"] = 'attachment; filename="verbalis-dossiers.csv"'
         return resp

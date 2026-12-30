@@ -24,8 +24,8 @@ class UserAdmin(BaseUserAdmin):
     list_display = ("username", "role", "role_ref", "badge_number", "totp_confirmed", "is_active")
     list_filter = ("role", "totp_confirmed", "is_active")
     fieldsets = BaseUserAdmin.fieldsets + (
-        ("Surveillance Routière (Rôle & 2FA)", {"fields": ("role", "role_ref", "badge_number", "totp_secret", "totp_confirmed")}),
+        ("Verbalis (Rôle & 2FA)", {"fields": ("role", "role_ref", "badge_number", "totp_secret", "totp_confirmed")}),
     )
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ("Surveillance Routière", {"fields": ("role", "role_ref", "badge_number")}),
+        ("Verbalis", {"fields": ("role", "role_ref", "badge_number")}),
     )

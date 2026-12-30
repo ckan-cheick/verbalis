@@ -16,7 +16,7 @@ def export_cvat_xml(videos_meta: List[Dict[str, Any]], output_path: Path) -> Pat
 
     meta = ET.SubElement(root, "meta")
     task = ET.SubElement(meta, "task")
-    ET.SubElement(task, "name").text = "Surveillance_Routiere_Mali_MVP_Casque"
+    ET.SubElement(task, "name").text = "Verbalis_Casque"
     ET.SubElement(task, "mode").text = "interpolation"
     labels = ET.SubElement(task, "labels")
     for lbl_name in ("motorcycle_no_helmet", "motorcycle_helmet", "license_plate"):

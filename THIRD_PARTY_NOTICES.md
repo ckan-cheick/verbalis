@@ -1,6 +1,6 @@
 # Éléments de tiers
 
-Le code de Siraba est sous licence [MIT](LICENSE). Les éléments ci-dessous viennent d'autres auteurs et **gardent leur propre licence**.
+Le code de Verbalis est sous licence [MIT](LICENSE). Les éléments ci-dessous viennent d'autres auteurs et **gardent leur propre licence**.
 
 ## Inclus dans ce dépôt
 

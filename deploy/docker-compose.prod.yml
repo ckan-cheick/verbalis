@@ -32,7 +32,7 @@ services:
 
   # Une fois par jour : verrous alignés sur les décisions, preuves et vidéos expirées supprimées.
   retention:
-    image: siraba-api:latest
+    image: verbalis-api:latest
     container_name: sr-retention
     restart: unless-stopped
     init: true
@@ -71,7 +71,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      SIRABA_DOMAIN: ${SIRABA_DOMAIN}
+      VERBALIS_DOMAIN: ${VERBALIS_DOMAIN}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -83,8 +83,8 @@ services:
 # Volumes distincts de la démo : la production ne reprend ni ses comptes ni ses preuves.
 volumes:
   pgdata:
-    name: siraba-prod_pgdata
+    name: verbalis-prod_pgdata
   miniodata:
-    name: siraba-prod_miniodata
+    name: verbalis-prod_miniodata
   caddy_data:
   caddy_config:

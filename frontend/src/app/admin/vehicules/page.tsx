@@ -132,7 +132,7 @@ export default function VehiclesPage() {
     try {
       const params = new URLSearchParams();
       if (compliance !== ALL) params.set("compliance", compliance);
-      await downloadAuthenticatedFile(`/registry/vehicles/export/csv/?${params.toString()}`, "siraba-vehicules-fictifs.csv");
+      await downloadAuthenticatedFile(`/registry/vehicles/export/csv/?${params.toString()}`, "verbalis-vehicules-fictifs.csv");
       toast.success("Export CSV téléchargé");
     } catch (error) {
       toast.error("Export CSV impossible", { description: error instanceof Error ? error.message : undefined });

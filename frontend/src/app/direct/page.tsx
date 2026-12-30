@@ -391,7 +391,7 @@ export default function VideoWallPage() {
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-white">
                 <Radio className={cn("size-4", onlineCount > 0 ? "animate-pulse text-emerald-400" : "text-slate-400")} />
-                SIRABA · MUR VIDÉO EN DIRECT
+                VERBALIS · MUR VIDÉO EN DIRECT
               </div>
               <span className="rounded bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-emerald-300">
                 {onlineCount} / {visibleCameras.length} en ligne

@@ -188,7 +188,7 @@ def run_single_video(video_path: str, models_dir: str | None = None) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Surveillance Routière Mali — Worker Vision ONNX")
+    parser = argparse.ArgumentParser(description="Verbalis — Worker Vision ONNX")
     parser.add_argument("--video", type=str, help="Run standalone analysis on one video file")
     parser.add_argument("--models-dir", type=str, default=None, help="Override ONNX models directory")
     parser.add_argument("--run-benchmark", action="store_true", help="Run evaluation benchmark")
