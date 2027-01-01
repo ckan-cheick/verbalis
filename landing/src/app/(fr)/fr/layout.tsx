@@ -2,6 +2,7 @@ import { StructuredData } from "@/components/structured-data";
 import { FONT_CLASS } from "@/lib/fonts";
 import { getMetadata, VIEWPORT } from "@/lib/seo";
 import "@/app/globals.css";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata = getMetadata("fr");
 export const viewport = VIEWPORT;
@@ -14,7 +15,10 @@ export default function FrenchLayout({ children }: Readonly<{ children: React.Re
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
         <StructuredData locale="fr" />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
