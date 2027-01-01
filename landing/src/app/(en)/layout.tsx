@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/next';
 import { StructuredData } from "@/components/structured-data";
 import { FONT_CLASS } from "@/lib/fonts";
 import { getMetadata, VIEWPORT } from "@/lib/seo";
@@ -14,7 +15,10 @@ export default function EnglishLayout({ children }: Readonly<{ children: React.R
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
         <StructuredData locale="en" />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
