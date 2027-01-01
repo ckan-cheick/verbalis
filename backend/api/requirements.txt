@@ -10,5 +10,5 @@ qrcode[pil]>=7.4,<8.1
 reportlab>=4.2,<5.0
 boto3>=1.35,<1.37
 gunicorn>=22.0,<24.0
-pytest>=8.3,<9.0
+pytest>=9.2.0,<10.0
 pytest-django>=4.9,<4.11
