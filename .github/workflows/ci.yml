@@ -55,3 +55,28 @@ jobs:
       - name: Journaux en cas d'échec
         if: failure()
         run: docker compose logs --tail 200
+
+  landing:
+    name: Landing (lint & build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: landing/package-lock.json
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build de production
+        run: npm run build
