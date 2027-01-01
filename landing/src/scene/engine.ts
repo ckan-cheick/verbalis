@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { COPY, type OverlayLabels } from "@/lib/i18n";
 import { createCity, WATCHED_LIGHT } from "./city";
 import { drawOverlay, type Box, type Line } from "./overlay";
 import { ONE_WAY_LINE_X, PLATE_TEXT, RIDER_START, RUNNER_START, STOP_LINE_Z, TAXI_START, type SceneState } from "./state";
@@ -59,6 +60,7 @@ export interface EngineOptions {
   light: boolean;
   signFont: string;
   dataFont: string;
+  labels?: OverlayLabels;
 }
 
 /** Below this, the image is visibly soft. */
@@ -67,7 +69,7 @@ const MIN_RATIO = 0.85;
 const breathe = () => new Promise((resolve) => setTimeout(resolve));
 
 /** Built in several steps, so that the page still answers in between. */
-export async function createEngine({ canvas, overlay, state: S, still, light, signFont, dataFont }: EngineOptions) {
+export async function createEngine({ canvas, overlay, state: S, still, light, signFont, dataFont, labels = COPY.fr.story.overlay }: EngineOptions) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -285,32 +287,32 @@ export async function createEngine({ canvas, overlay, state: S, still, light, si
         // Each box comes in at its own moment, as detections do.
         const turn = ((vehicle.id * 37) % 100) / 100;
         const alpha = THREE.MathUtils.clamp(S.boxes * 1.8 - turn * 0.8, 0, 1);
-        around(vehicle, vehicle.helmet ? SAFE : NEUTRAL, vehicle.helmet ? `#${vehicle.id} MOTO CASQUE` : `#${vehicle.id} ${vehicle.label}`, alpha);
+        around(vehicle, vehicle.helmet ? SAFE : NEUTRAL, vehicle.helmet ? `#${vehicle.id} ${labels.helmetOk}` : `#${vehicle.id} ${labels.vehicles[vehicle.label] ?? vehicle.label}`, alpha);
       }
     }
     if (S.stopLine > 0.01) {
       const crossed = runner.group.position.z + 0.9 < STOP_LINE_Z && lightState.main === "red";
-      around(runner, crossed ? ALERT : NEUTRAL, crossed ? "#10 FEU ROUGE 0.99" : "#10 moto", S.stopLine, crossed);
+      around(runner, crossed ? ALERT : NEUTRAL, crossed ? `#10 ${labels.redLight} 0.99` : `#10 ${labels.vehicles.moto}`, S.stopLine, crossed);
       const red = lightState.main === "red";
       lines.push({
         from: new THREE.Vector3(1.1, 0.05, STOP_LINE_Z),
         to: new THREE.Vector3(8.3, 0.05, STOP_LINE_Z),
         color: red ? ALERT : YELLOW,
-        label: red ? "LIGNE D'EFFET (ROUGE)" : "LIGNE D'EFFET",
+        label: red ? labels.stopLineRed : labels.stopLine,
         alpha: S.stopLine,
       });
-      boxes.push({ center: WATCHED_LIGHT.center, size: [WATCHED_LIGHT.size.x, WATCHED_LIGHT.size.y, WATCHED_LIGHT.size.z], color: red ? ALERT : YELLOW, label: red ? "FEU ROUGE 0.99" : "FEU", alpha: S.stopLine });
+      boxes.push({ center: WATCHED_LIGHT.center, size: [WATCHED_LIGHT.size.x, WATCHED_LIGHT.size.y, WATCHED_LIGHT.size.z], color: red ? ALERT : YELLOW, label: red ? labels.lightRed : labels.light, alpha: S.stopLine });
     }
     if (S.oneWayLine > 0.01) {
       const crossed = taxi.group.position.x - 1 > ONE_WAY_LINE_X;
-      around(taxi, crossed ? ALERT : NEUTRAL, crossed ? "#4 SENS INTERDIT 0.81" : "#4 voiture", S.oneWayLine, crossed);
-      for (const vehicle of oneWay) around(vehicle, vehicle.helmet ? SAFE : NEUTRAL, vehicle.helmet ? "MOTO CASQUE" : vehicle.label, S.oneWayLine * 0.75);
+      around(taxi, crossed ? ALERT : NEUTRAL, crossed ? `#4 ${labels.wrongWay} 0.81` : `#4 ${labels.vehicles.voiture}`, S.oneWayLine, crossed);
+      for (const vehicle of oneWay) around(vehicle, vehicle.helmet ? SAFE : NEUTRAL, vehicle.helmet ? labels.helmetOk : (labels.vehicles[vehicle.label] ?? vehicle.label), S.oneWayLine * 0.75);
       lines.push({
         from: new THREE.Vector3(ONE_WAY_LINE_X, 0.05, -58.9),
         to: new THREE.Vector3(ONE_WAY_LINE_X, 0.05, -51.3),
         arrow: new THREE.Vector3(ONE_WAY_LINE_X - 3.2, 0.05, -55.1),
         color: YELLOW,
-        label: "SENS AUTORISÉ",
+        label: labels.allowedDirection,
         alpha: S.oneWayLine,
       });
     }
@@ -318,11 +320,11 @@ export async function createEngine({ canvas, overlay, state: S, still, light, si
       const alpha = Math.min(1, S.follow * 1.4 - 0.4) * (1 - S.plateBox * 0.999);
       const found = S.helmet > 0.5;
       const read = S.plateRead >= 1 ? ` | ${PLATE_TEXT}` : "";
-      around(rider, found ? ALERT : NEUTRAL, found ? `#2 MOTO SANS CASQUE 0.99${read}` : "#2 moto", alpha, found);
-      around(companion, found ? SAFE : NEUTRAL, found ? "#3 MOTO CASQUE" : "#3 moto", alpha);
+      around(rider, found ? ALERT : NEUTRAL, found ? `#2 ${labels.noHelmet} 0.99${read}` : `#2 ${labels.vehicles.moto}`, alpha, found);
+      around(companion, found ? SAFE : NEUTRAL, found ? `#3 ${labels.helmetOk}` : `#3 ${labels.vehicles.moto}`, alpha);
       if (S.plateBox > 0.01) {
         plate.getWorldPosition(target);
-        boxes.push({ center: target.clone(), size: [0.31, 0.24, 0.1], color: "#ffd700", label: "PLAQUE", alpha: S.plateBox });
+        boxes.push({ center: target.clone(), size: [0.31, 0.24, 0.1], color: "#ffd700", label: labels.plate, alpha: S.plateBox });
       }
     }
     return { boxes, lines };

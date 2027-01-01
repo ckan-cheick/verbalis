@@ -6,22 +6,24 @@ import { Product } from "@/components/product";
 import { Progress } from "@/components/progress";
 import { Reveal } from "@/components/reveal";
 import { Story } from "@/components/story";
+import { COPY, type Locale } from "@/lib/i18n";
 
-export default function Page() {
+export function LandingPage({ locale }: { locale: Locale }) {
+  const t = COPY[locale];
   return (
     <>
       <a href="#contenu" className="button button-main fixed top-3 left-3 z-50 -translate-y-24 focus:translate-y-0">
-        Aller au contenu
+        {t.skipToContent}
       </a>
-      <Header />
+      <Header locale={locale} />
       <main id="contenu">
-        <Story />
-        <Journal />
-        <Product />
-        <Progress />
-        <Install />
+        <Story locale={locale} />
+        <Journal locale={locale} />
+        <Product locale={locale} />
+        <Progress locale={locale} />
+        <Install locale={locale} />
       </main>
-      <Footer />
+      <Footer locale={locale} />
       <Reveal />
     </>
   );

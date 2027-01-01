@@ -1,10 +1,10 @@
 # Page de présentation de Verbalis
 
-Site d'une page, séparé de l'application (`../frontend`). Le défilement fait avancer une vidéo de circulation reconstituée en 3D : feu rouge, sens interdit, moto sans casque, lecture de la plaque. L'image s'arrête, devient un dossier, et le visiteur prend la décision.
+Site bilingue (`/` en français, `/en` en anglais), séparé de l'application (`../frontend`). Le défilement fait avancer une vidéo de circulation reconstituée en 3D : feu rouge, sens interdit, moto sans casque, lecture de la plaque. L'image s'arrête, devient un dossier, et le visiteur prend la décision.
 
 Next.js 16, React 19, Tailwind CSS 4, Three.js et GSAP.
 
-En ligne : https://verbalis-system.vercel.app
+En ligne : https://verbalis-system.vercel.app (FR) · https://verbalis-system.vercel.app/en (EN)
 
 ## Lancer
 
@@ -28,9 +28,9 @@ L'adresse publique est dans `src/lib/site.ts`. Elle sert au lien et à l'image a
 
 | Quoi | Fichier |
 | --- | --- |
-| Textes de la route et du premier écran | `src/components/story.tsx` |
-| Dossier et décisions | `src/components/case-file.tsx` |
-| Journal, écrans, état du projet, installation, pied de page | `src/components/` |
+| Textes français et anglais (page et scène 3D) | `src/lib/i18n.ts` |
+| Métadonnées SEO, Open Graph et JSON-LD | `src/lib/seo.ts`, `src/app/robots.ts`, `src/app/sitemap.ts` |
+| Route, dossier, journal, écrans, état, installation, pied de page | `src/components/` |
 | Lien du dépôt et commandes | `src/lib/site.ts` |
 | Couleurs et tailles de texte | `src/app/globals.css` |
 | Plans de caméra et moment de chaque action | `src/scene/timeline.ts` |

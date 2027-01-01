@@ -1,64 +1,68 @@
-# Verbalis — Surveillance routière intelligente (Mali)
+**Français** · [English](README.en.md)
+
+# Verbalis — Surveillance routière IA open source (Mali)
 
 [![Installation et tests](https://github.com/ckan-cheick/verbalis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ckan-cheick/verbalis/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/Python-Django%205-0C4B33)
-![Next.js](https://img.shields.io/badge/Next.js-15-black)
-![ONNX Runtime](https://img.shields.io/badge/IA-ONNX%20Runtime%20CPU-005CED)
+[![Sans AGPL](https://img.shields.io/badge/licences%20IA-Apache%202.0%20%2F%20MIT%20(sans%20AGPL)-145c42)](MODEL_CARDS.md)
+![Python Django 5](https://img.shields.io/badge/Python-Django%205%20%2B%20PostGIS-0C4B33)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-black)
+![ONNX Runtime CPU](https://img.shields.io/badge/IA-ONNX%20Runtime%20CPU-005CED)
+![Docker Compose](https://img.shields.io/badge/Docker-Self--Hosted-2496ED)
 
-Verbalis analyse des vidéos de circulation, repère les infractions (moto sans casque, feu rouge, sens interdit), lit la plaque et prépare un dossier avec ses preuves. **Un agent humain décide toujours** : aucune sanction n'est automatique.
+Verbalis est un prototype **open source** et **auto-hébergé** de **surveillance routière assistée par IA** et de **lecture automatique de plaques d'immatriculation (LAPI / ALPR)** conçu pour le Mali. Il analyse des vidéos de circulation **sur processeur uniquement (CPU via ONNX Runtime, sans GPU et sans dépendance AGPL-3.0 / Ultralytics)**, repère les infractions (moto sans casque, feu rouge, sens interdit), lit la plaque et prépare un dossier avec ses preuves verrouillées. **Un agent humain décide toujours** (*human-in-the-loop*) : aucune sanction n'est automatique.
 
-> **In English:** Verbalis is a road-safety prototype for Mali. It detects traffic violations in video on a plain CPU, reads licence plates and builds tamper-evident case files that a human officer must review. Django, PostGIS, MinIO, ONNX Runtime and Next.js. MIT licensed. All people, plates and vehicles are fictional.
+> **In English:** Verbalis is an open-source, self-hosted AI traffic violation detection and ALPR/ANPR road-safety prototype for Mali. It runs on CPU via ONNX Runtime (MIT / Apache 2.0, zero AGPL / no Ultralytics), detects helmet, red-light, and wrong-way violations, reads license plates, and builds tamper-evident case files for mandatory human review. **[Read the full English README →](README.en.md)** · **[Live overview (EN)](https://verbalis-system.vercel.app/en)**
 
-**Voir la présentation en ligne : [verbalis-system.vercel.app](https://verbalis-system.vercel.app)**
+**Voir la présentation en ligne : [verbalis-system.vercel.app](https://verbalis-system.vercel.app)** ([English version](https://verbalis-system.vercel.app/en))
 
-![Dossier d'infraction : preuves, plaque et décision de l'agent](docs/images/dossier.png)
+![Dossier d'infraction Verbalis : détection IA, lecture de plaque LAPI/ALPR, preuves et décision de l'agent](docs/images/dossier.png)
 
-| File des dossiers | Carte des caméras |
+| File des dossiers | Carte des caméras (Mali / PostGIS) |
 |---|---|
-| ![File des dossiers à examiner](docs/images/dossiers.png) | ![Carte des caméras](docs/images/carte.png) |
+| ![File des dossiers d'infractions à examiner](docs/images/dossiers.png) | ![Carte des caméras de surveillance routière au Mali](docs/images/carte.png) |
 
-### Ce que fait le projet
+### Fonctionnalités principales
 
-- **Détection sur processeur, sans carte graphique** : YOLOX, suivi ByteTrack, classifieur de casque, lecture de plaque, le tout avec ONNX Runtime.
-- **Validation humaine** : un agent valide ou rejette, un superviseur différent confirme les cas délicats (« 4 yeux »).
-- **Preuves protégées** : empreintes SHA-256, stockage verrouillé (MinIO Object Lock) et journal d'audit chaîné, protégé par un trigger PostgreSQL.
-- **Accès sécurisé** : mots de passe Argon2, double authentification TOTP, rôles et permissions modifiables.
-- **Vie privée** : durées de conservation réglables et suppression automatique des preuves expirées.
+- **Vision par ordinateur sur CPU, sans carte graphique ni AGPL** : YOLOX-S, suivi multi-objets ByteTrack, classifieur de port du casque ConvNeXt-Tiny, détection de plaque YOLOv9-T et OCR RapidOCR (PP-OCRv4), le tout exécuté avec **ONNX Runtime CPU** et uniquement sous licences permissives (pas d'Ultralytics, pas de PyTorch).
+- **Validation humaine obligatoire (*human-in-the-loop*)** : un agent valide ou rejette chaque dossier avec motif, et un superviseur différent confirme les cas délicats (contrôle « 4 yeux » appliqué côté serveur).
+- **Preuves infalsifiables** : empreintes cryptographiques **SHA-256**, stockage verrouillé WORM (**MinIO Object Lock**) et journal d'audit chaîné en ajout seul, protégé par un trigger PostgreSQL.
+- **Sécurité & contrôle d'accès** : mots de passe **Argon2**, double authentification **2FA TOTP**, JWT, rôles et permissions modifiables.
+- **Vie privée & rétention** : durées de conservation réglables et suppression automatique des preuves expirées.
 
 ```mermaid
 flowchart LR
-  V[Vidéo ou caméra] --> W[Worker IA<br/>Python, ONNX]
-  W -->|dossier| A[API Django]
-  W -->|images, clips| M[(MinIO<br/>preuves verrouillées)]
+  V[Vidéo ou caméra] --> W[Worker IA<br/>Python, ONNX CPU]
+  W -->|dossier| A[API Django + PostGIS]
+  W -->|images, clips| M[(MinIO S3<br/>preuves WORM)]
   A --> P[(PostgreSQL + PostGIS)]
   A --> M
   A --> F[Interface Next.js]
   F --> H{Agent}
   H -->|valide| C[Avis de contravention PDF]
   H -->|rejette| R[Dossier classé]
-  H -->|cas délicat| S[Superviseur]
+  H -->|cas délicat| S[Superviseur 4 yeux]
 ```
 
-### État du projet
+### État du projet et limites connues
 
-C'est un **prototype de démonstration**, pas un produit en service. Sur les 8 infractions du catalogue, 3 sont détectées aujourd'hui :
+C'est un **prototype de démonstration open source**, pas un produit en service. Sur les 8 infractions du catalogue, 3 sont détectées aujourd'hui :
 
 | Infraction | Détection par l'IA |
 |---|---|
 | Absence de casque (moto) | Fonctionne, contrôlée sur 4 courtes vidéos de synthèse |
 | Feu rouge (motos, vélos, voitures, bus, camions) | Fonctionne après réglage du feu et de la ligne d'arrêt, essayée seulement sur une vidéo de synthèse |
 | Sens interdit (mêmes véhicules) | Fonctionne après réglage de la ligne et du sens autorisé, essayée seulement sur une vidéo de synthèse |
-| Ceinture, téléphone | **À venir.** Désactivées : la ceinture a échoué à son contrôle, les photos de téléphone viennent de trop peu de caméras pour un contrôle fiable |
+| Ceinture, téléphone | **À venir.** Désactivées : la ceinture a échoué à son contrôle sur caméras jamais vues, les photos de téléphone viennent de trop peu de caméras pour un contrôle fiable |
 | Ligne d'arrêt, stationnement interdit, excès de vitesse | **À venir.** Pas encore développées : elles existent seulement dans le catalogue |
 
-Ces essais sont trop peu nombreux pour prédire les résultats sur une vraie route. Voir les limites dans [MODEL_CARDS.md](MODEL_CARDS.md) et les mesures dans [latest.json](data/eval_reports/latest.json).
+Ces essais sont trop peu nombreux pour prédire les résultats sur une vraie route. Voir les limites complètes dans [MODEL_CARDS.md](MODEL_CARDS.md) et les mesures dans [latest.json](data/eval_reports/latest.json).
 
 Toutes les plaques, propriétaires et véhicules sont **fictifs**. Un usage réel exige l'accord des autorités compétentes.
 
 ---
 
-## 1. Démarrage rapide
+## 1. Démarrage rapide (Docker Compose)
 
 Il faut [Docker Desktop](https://www.docker.com/products/docker-desktop/) (démarré), [Git](https://git-scm.com/), une connexion Internet et environ 10 Go libres.
 
@@ -69,7 +73,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Le premier démarrage télécharge aussi les modèles d'IA (155 Mo, empreintes contrôlées) et le fond de carte du Mali (200 Mo) dans `data/`. Les démarrages suivants ne téléchargent rien : `docker compose up -d` suffit.
+Le premier démarrage télécharge aussi les modèles d'IA ONNX (155 Mo, empreintes contrôlées) et le fond de carte du Mali (200 Mo) dans `data/`. Les démarrages suivants ne téléchargent rien : `docker compose up -d` suffit.
 
 Au tout premier démarrage, l'API met une à deux minutes à créer la base : si la connexion à l'application échoue, patientez un peu.
 
@@ -109,7 +113,7 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
    - Passez la souris sur l'image ou la vidéo : l'endroit pointé s'agrandit, sans cliquer. L'onglet **Plaque** règle aussi le contraste et la luminosité.
    - Cliquez sur **Valider** : si la plaque correspond exactement à un véhicule du registre, l'**avis de contravention** (PDF d'une page, avec les photos) est créé, verrouillé avec les preuves et envoyé par e-mail au propriétaire. S'il manque l'adresse e-mail ou le serveur d'envoi, l'avis reste « À envoyer ». Un dossier soumis à supervision ne donne un avis qu'après la seconde validation.
    - Cliquez sur **Vérifier l'intégrité** pour recalculer en direct les empreintes **SHA-256** et contrôler le verrou **Object Lock WORM** dans MinIO.
-   - Vous pouvez aussi rejeter (motif obligatoire) ou escaladez vers la **Supervision (4 yeux)**.
+   - Vous pouvez aussi rejeter (motif obligatoire) ou escalader vers la **Supervision (4 yeux)**.
 4. Connectez-vous ensuite avec `superviseur1` pour tester la **seconde validation** (si le même compte tente la 2e validation, l'API renvoie **HTTP 403**).
 5. Retournez dans **Vidéos et analyse** pour revoir la vidéo annotée.
 6. Ouvrez **Journal d'audit** et cliquez sur **Vérifier la chaîne SHA-256** pour valider l'immuabilité cryptographique.
@@ -118,7 +122,7 @@ En mode démo (`NEXT_PUBLIC_DEMO_MODE=true`), l'écran de connexion affiche une 
 
 ---
 
-## 4. Commandes utiles
+## 4. Tests, évaluation et commandes utiles
 
 ```bash
 # Exécuter la suite de tests backend (Argon2, 2FA, 4 yeux, trigger PostgreSQL, MinIO WORM, Range 206)
@@ -144,11 +148,11 @@ docker compose exec api python manage.py purge_expired_evidence --dry-run
 docker compose logs -f worker
 ```
 
-À chaque envoi sur `main` et à chaque pull request, GitHub refait une installation neuve, lance tous les tests et analyse une vraie vidéo (`.github/workflows/ci.yml`).
+À chaque envoi sur `main` et à chaque pull request, GitHub refait une installation neuve, lance tous les tests et analyse une vraie vidéo ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ---
 
-## 5. Déploiement en production (HTTPS)
+## 5. Déploiement auto-hébergé en production (HTTPS)
 
 Sur le serveur, avec un nom de domaine qui pointe vers lui (les modèles d'IA et la carte se téléchargent au premier démarrage) :
 
@@ -169,13 +173,13 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 
 ---
 
-## 6. Architecture & licences
+## 6. Architecture technique & licences permissives (ONNX, Django, PostGIS, Next.js)
 
-- **Vision (`backend/worker/`)** : Python, OpenCV, ONNX Runtime CPU — **YOLOX-S** (Apache 2.0), **ByteTrack** (MIT), **ConvNeXt-Tiny HELMET** (CC-BY-4.0 / Apache 2.0), **YOLOv9-T License Plates** (MIT), **RapidOCR / PP-OCRv4** (Apache 2.0). Aucune dépendance AGPL-3.0 (pas d'Ultralytics, pas de PyTorch). Voir [MODEL_CARDS.md](MODEL_CARDS.md).
-- **Backend (`backend/api/`)** : Django 5 + DRF + GeoDjango (PostGIS), Argon2, 2FA TOTP, JWT, journal d'audit chaîné SHA-256 protégé par trigger PostgreSQL. Django est la **seule API**.
-- **Preuves** : MinIO (S3) avec `Object Lock (GOVERNANCE)` et URLs signées courtes supportant `HTTP 206 Range`.
-- **Interface (`frontend/`)** : Next.js 15, TypeScript, Tailwind CSS, composants Keyframery et shadcn/ui, TanStack Query v5.
-- **Page de présentation (`landing/`)** : site séparé, Next.js 16, Three.js et GSAP. Voir [landing/README.md](landing/README.md).
+- **Vision IA & LAPI/ALPR (`backend/worker/`)** : Python, OpenCV, ONNX Runtime CPU — **YOLOX-S** (Apache 2.0), **ByteTrack** (MIT), **ConvNeXt-Tiny HELMET** (CC-BY-4.0 / Apache 2.0), **YOLOv9-T License Plates** (MIT), **RapidOCR / PP-OCRv4** (Apache 2.0). **Aucune dépendance AGPL-3.0** (pas d'Ultralytics, pas de PyTorch). Voir [MODEL_CARDS.md](MODEL_CARDS.md).
+- **Backend (`backend/api/`)** : Django 5 + Django REST Framework + GeoDjango (PostGIS), Argon2, 2FA TOTP, JWT, journal d'audit chaîné SHA-256 protégé par trigger PostgreSQL. Django est la **seule API**.
+- **Preuves immuables** : MinIO (S3) avec `Object Lock (GOVERNANCE)` et URLs signées courtes supportant `HTTP 206 Range`.
+- **Interface (`frontend/`)** : Next.js 15, TypeScript, Tailwind CSS, MapLibre GL + PMTiles, composants Keyframery et shadcn/ui, TanStack Query v5.
+- **Page de présentation (`landing/`)** : site séparé bilingue FR/EN, Next.js 16, Three.js et GSAP. Voir [landing/README.md](landing/README.md).
 - **Données (`data/`)** : modèles ONNX, vidéos de test (`ground_truth.json`, `cvat_annotations.xml`), registre synthétique `plates_fictives.json`.
 
 ## Avis de contravention
@@ -190,9 +194,12 @@ Le service `retention` applique chaque jour les durées `RETENTION_DAYS_*` de `.
 
 ---
 
-## Contribuer
+## Contribuer, sécurité & citation
 
-Les idées, signalements et corrections sont les bienvenus : ouvrez une [issue](https://github.com/ckan-cheick/verbalis/issues) ou une « pull request ». Avant d'envoyer du code, lancez les tests de la section 4. Ne joignez jamais de vraie plaque, de vrai visage ni de donnée personnelle.
+- **Contribuer** : consultez [CONTRIBUTING.md](CONTRIBUTING.md), ouvrez une [issue](https://github.com/ckan-cheick/verbalis/issues), rejoignez les [Discussions](https://github.com/ckan-cheick/verbalis/discussions) ou proposez une pull request. Ne joignez jamais de vraie plaque, de vrai visage ni de donnée personnelle.
+- **Sécurité** : pour signaler une vulnérabilité en privé, voir [SECURITY.md](SECURITY.md).
+- **Code de conduite** : [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Citer ce projet** : métadonnées académiques dans [CITATION.cff](CITATION.cff).
 
 ## Licence
 

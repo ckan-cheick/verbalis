@@ -1,0 +1,67 @@
+name: Signaler un bug / Bug Report
+description: Signaler un comportement inattendu ou une erreur / Report an unexpected issue or error
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci pour ce signalement ! **Ne joignez jamais de vraie plaque d'immatriculation, de vrai visage ni de donnée personnelle.**
+        *Thanks for reporting! Never attach real license plates, faces, or personal data.*
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Composant concerné / Affected component
+      options:
+        - Worker IA (backend/worker — ONNX, détection, OCR)
+        - API Django / PostGIS (backend/api)
+        - Interface agent (frontend)
+        - Page de présentation (landing)
+        - Déploiement / Docker (docker-compose, deploy)
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description du bug / Bug description
+      placeholder: Décrivez clairement ce qui ne fonctionne pas... / Clearly describe what went wrong...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire / Steps to reproduce
+      placeholder: |
+        1. Lancer `docker compose up -d`
+        2. Aller sur ...
+        3. Cliquer sur ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu vs observé / Expected vs actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environnement / Environment
+      placeholder: |
+        - OS (Windows / Linux / macOS) :
+        - Docker version :
+        - Commit ou branche :
+        - Logs pertinents (sans secrets) :
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Confidentialité / Privacy check
+      options:
+        - label: Je confirme qu'aucune donnée personnelle (vraie plaque, visage, secret) n'est incluse / I confirm no real plates, faces, or secrets are included.
+          required: true

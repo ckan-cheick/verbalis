@@ -4,38 +4,17 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import { Plate } from "@/components/icons";
 import { gsap, MOTION, useGSAP } from "@/lib/gsap";
+import { COPY, type Locale } from "@/lib/i18n";
 
 type Outcome = "VALIDATED" | "REJECTED" | "ESCALATED";
 
-const OUTCOMES: Record<Outcome, { stamp: string; color: string; title: string; text: string }> = {
-  VALIDATED: {
-    stamp: "Validé",
-    color: "#145c42",
-    title: "L'avis de contravention est prêt.",
-    text: "Un PDF d'une page, avec les photos, verrouillé avec les preuves et envoyé au propriétaire du véhicule. Les preuves sont gardées 90 jours.",
-  },
-  REJECTED: {
-    stamp: "Rejeté",
-    color: "#c9281e",
-    title: "Le dossier est classé.",
-    text: "Aucun avis ne part. Les preuves sont supprimées après 7 jours ; votre motif reste dans le journal.",
-  },
-  ESCALATED: {
-    stamp: "Second avis",
-    color: "#1a2224",
-    title: "Un superviseur va trancher.",
-    text: "Il faut une autre personne : si le même compte essaie de confirmer sa propre décision, l'application refuse.",
-  },
-};
-
-const REASONS = ["Casque présent (faux positif IA)", "Qualité d'image insuffisante", "Plaque illisible ou masquée"];
-
 /** The case file, as an officer sees it. The visitor takes the decision. */
-export function CaseFile({ slotRef }: { slotRef: React.RefObject<HTMLDivElement | null> }) {
+export function CaseFile({ locale, slotRef }: { locale: Locale; slotRef: React.RefObject<HTMLDivElement | null> }) {
   const root = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const t = COPY[locale].caseFile;
 
   useGSAP(
     () => {
@@ -55,7 +34,7 @@ export function CaseFile({ slotRef }: { slotRef: React.RefObject<HTMLDivElement 
     requestAnimationFrame(() => result.current?.focus({ preventScroll: true }));
   }
 
-  const shown = outcome ? OUTCOMES[outcome] : null;
+  const shown = outcome ? t.outcomes[outcome] : null;
 
   return (
     <div ref={root} className="wrap grid h-full content-center gap-x-14 gap-y-4 pt-[4.5rem] pb-4 lg:grid-cols-[minmax(0,1.62fr)_minmax(19rem,1fr)] lg:gap-y-0 lg:pt-20 lg:pb-8">
@@ -68,7 +47,7 @@ export function CaseFile({ slotRef }: { slotRef: React.RefObject<HTMLDivElement 
           <Image
             data-proof
             src="/images/preuve-casque.webp"
-            alt="Capture annotée par l'IA : une moto vue de l'arrière, un conducteur sans casque encadré en rouge, la plaque AB 412 CD encadrée en jaune"
+            alt={t.imageAlt}
             width={1280}
             height={720}
             sizes="(min-width: 64rem) 60vw, 95vw"
@@ -85,14 +64,12 @@ export function CaseFile({ slotRef }: { slotRef: React.RefObject<HTMLDivElement 
             </span>
           ) : null}
         </div>
-        <p className="mt-3 hidden text-[0.9375rem] text-soft sm:block">
-          Vraie sortie de l&apos;IA sur une vidéo de synthèse. Casque absent, score 0,99.
-        </p>
+        <p className="mt-3 hidden text-[0.9375rem] text-soft sm:block">{t.caption}</p>
       </div>
 
       <div className="self-center">
         <h2 data-case className="text-[clamp(1.875rem,3.8vw,3.5rem)] leading-[1.04]">
-          À vous de décider.
+          {t.heading}
         </h2>
         <div className="mt-3 min-h-[min(16.5rem,34svh)] lg:mt-5 lg:min-h-[19rem]">
           {shown ? (
@@ -100,14 +77,14 @@ export function CaseFile({ slotRef }: { slotRef: React.RefObject<HTMLDivElement 
               <p className="font-sign text-xl font-bold tracking-tight lg:text-2xl">{shown.title}</p>
               <p className="mt-2 text-[0.9375rem] leading-normal text-soft lg:text-[1.0625rem]">{shown.text}</p>
               <button type="button" onClick={() => setOutcome(null)} className="link mt-3 min-h-11 cursor-pointer font-medium">
-                Revoir ce dossier
+                {t.reviewAgain}
               </button>
             </div>
           ) : asking ? (
             <div>
-              <p className="font-semibold">Pourquoi le rejeter ? Le motif est obligatoire.</p>
+              <p className="font-semibold">{t.rejectQuestion}</p>
               <div className="mt-3 grid gap-2">
-                {REASONS.map((reason, i) => (
+                {t.reasons.map((reason, i) => (
                   <button
                     key={reason}
                     type="button"
@@ -120,27 +97,27 @@ export function CaseFile({ slotRef }: { slotRef: React.RefObject<HTMLDivElement 
                 ))}
               </div>
               <button type="button" onClick={() => setAsking(false)} className="link mt-2 min-h-11 cursor-pointer font-medium">
-                Annuler
+                {t.cancel}
               </button>
             </div>
           ) : (
             <>
               <p data-case className="text-[0.9375rem] leading-normal text-soft lg:text-lead">
-                L&apos;IA s&apos;arrête ici. Elle n&apos;a envoyé aucune amende et n&apos;en enverra jamais seule.
+                {t.lead}
               </p>
               <div data-case className="mt-4 grid grid-cols-2 gap-3 lg:mt-7">
                 <button type="button" onClick={() => decide("VALIDATED")} className="button button-main">
-                  Valider
+                  {t.validate}
                 </button>
                 <button type="button" onClick={() => setAsking(true)} className="button bg-white text-alert shadow-[inset_0_0_0_2px_var(--color-alert)] hover:bg-alert hover:text-white">
-                  Rejeter
+                  {t.reject}
                 </button>
                 <button
                   type="button"
                   onClick={() => decide("ESCALATED")}
                   className="button col-span-2 bg-white shadow-[inset_0_0_0_1.5px_rgb(26_34_36/.22)] hover:shadow-[inset_0_0_0_2px_var(--color-ink)]"
                 >
-                  Demander un second avis
+                  {t.escalate}
                 </button>
               </div>
             </>

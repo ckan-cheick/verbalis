@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+title: "Verbalis: Open-Source AI Traffic Violation Detection & ALPR with Human Validation"
+message: "If you use Verbalis in research, prototyping, or civic-tech work, please cite it using this metadata."
+type: software
+authors:
+  - given-names: "Cheicknè"
+    family-names: "Kanouté"
+repository-code: "https://github.com/ckan-cheick/verbalis"
+url: "https://verbalis-system.vercel.app"
+license: MIT
+abstract: >-
+  Verbalis is an open-source road-safety and traffic violation detection prototype
+  designed for Mali. It runs entirely on CPU using ONNX Runtime with permissive
+  models (Apache 2.0 / MIT / CC-BY-4.0, no AGPL-3.0), detects motorcycle helmet,
+  red-light, and wrong-way violations, performs automatic license plate recognition
+  (ALPR/LAPI), stores tamper-evident evidence with SHA-256 hash-chained audit logs
+  and MinIO S3 Object Lock (WORM), and enforces mandatory human-in-the-loop review
+  with four-eyes supervision.
+keywords:
+  - computer-vision
+  - road-safety
+  - traffic-violation-detection
+  - alpr
+  - anpr
+  - license-plate-recognition
+  - helmet-detection
+  - onnx-runtime
+  - yolox
+  - bytetrack
+  - human-in-the-loop
+  - civic-tech
+  - smart-city
+  - mali
+  - django
+  - postgis
+  - nextjs
+  - open-source

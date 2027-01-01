@@ -1,0 +1,31 @@
+name: Proposer une amélioration / Feature Request
+description: Suggérer une fonctionnalité, une infraction ou une amélioration / Suggest a feature, violation detector, or improvement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rappel : Verbalis utilise uniquement des licences permissives (pas d'AGPL-3.0 / Ultralytics) et impose une validation humaine pour toute sanction.
+        *Note: Verbalis strictly uses permissive licenses (no AGPL-3.0 / Ultralytics) and requires human-in-the-loop review.*
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problème ou besoin / Problem or use case
+      placeholder: Quel problème concret cette proposition résout-elle ? / What concrete problem does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution proposée / Proposed solution
+      placeholder: Décrivez la fonctionnalité, le modèle ONNX permissif ou l'amélioration souhaitée...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées & limites / Alternatives & trade-offs
+      placeholder: Impact CPU, licence des modèles/bibliothèques, contraintes terrain ou vie privée...

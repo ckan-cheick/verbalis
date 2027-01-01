@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Discussions / Questions (FR & EN)
+    url: https://github.com/ckan-cheick/verbalis/discussions
+    about: Posez une question, partagez une idée ou discutez architecture / Ask a question or discuss ideas.
+  - name: Politique de sécurité / Security Policy
+    url: https://github.com/ckan-cheick/verbalis/security/advisories/new
+    about: Signaler une faille de sécurité en privé / Report a security vulnerability privately.

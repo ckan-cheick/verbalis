@@ -2,52 +2,23 @@
 
 import { useRef } from "react";
 import { CaseFile } from "@/components/case-file";
-import { RoadSign, type SignName } from "@/components/icons";
+import { RoadSign } from "@/components/icons";
 import { gsap, MOTION, ScrollTrigger, SplitText, STILL, useGSAP } from "@/lib/gsap";
+import { COPY, type Locale } from "@/lib/i18n";
+import { REPOSITORY } from "@/lib/site";
 import type { Engine } from "@/scene/engine";
 import { createSceneState } from "@/scene/state";
 import { buildSceneTimeline, FREEZE, middleOf, STORY_LENGTH, ZONES } from "@/scene/timeline";
-import { REPOSITORY } from "@/lib/site";
-
-const STEPS: { zone: "feu" | "sens" | "casque" | "plaque"; sign: SignName; title: string; text: string; place: string }[] = [
-  {
-    zone: "feu",
-    sign: "feu",
-    title: "Il passe au rouge.",
-    text: "Verbalis lit la couleur du feu et surveille la ligne d'arrêt. Motos, vélos, voitures, bus et camions sont suivis un par un.",
-    place: "lg:mr-auto",
-  },
-  {
-    zone: "sens",
-    sign: "sens",
-    title: "Il roule à l'envers.",
-    text: "Le sens autorisé se trace une fois. Un véhicule qui franchit la ligne dans l'autre sens est signalé, une seule fois.",
-    place: "lg:ml-auto",
-  },
-  {
-    zone: "casque",
-    sign: "casque",
-    title: "Un casque, une tête nue.",
-    text: "Chaque moto est suivie, puis l'IA regarde qui est dessus. Casque : rien à signaler. Tête nue : un dossier s'ouvre.",
-    place: "lg:ml-auto",
-  },
-  {
-    zone: "plaque",
-    sign: "plaque",
-    title: "La plaque est lue.",
-    text: "Elle est repérée, recadrée, puis lue lettre par lettre. Si l'IA se trompe, l'agent corrige.",
-    place: "lg:mr-auto",
-  },
-];
 
 const PLATE = [..."AB412CD"];
 
-export function Story() {
+export function Story({ locale }: { locale: Locale }) {
   const root = useRef<HTMLElement>(null);
   const view = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const slot = useRef<HTMLDivElement>(null);
+  const t = COPY[locale].story;
 
   useGSAP(
     (_, contextSafe) => {
@@ -93,6 +64,7 @@ export function Story() {
             light: window.innerWidth < 768,
             signFont,
             dataFont,
+            labels: COPY[locale].story.overlay,
           });
           if (gone) return created.dispose();
           engine = created;
@@ -104,7 +76,7 @@ export function Story() {
           refreshLoop();
         })
         // No WebGL: the still image behind the canvas remains, and the page keeps working.
-        .catch((error) => console.warn("Scène 3D indisponible", error));
+        .catch((error) => console.warn("3D scene unavailable", error));
 
       const sizes = new ResizeObserver(resize);
       sizes.observe(stage);
@@ -233,32 +205,31 @@ export function Story() {
   );
 
   return (
-    <section ref={root} id="detection" aria-label="Comment Verbalis détecte une infraction" className="relative grid grid-cols-[minmax(0,1fr)]">
+    <section ref={root} id="detection" aria-label={t.sectionLabel} className="relative grid grid-cols-[minmax(0,1fr)]">
       {/* Texts come first for keyboards and screen readers; the stage shares their grid cell and stays behind them. */}
       <div className="pointer-events-none relative z-10 col-start-1 row-start-1 min-w-0">
         <div className="wrap pt-[clamp(6.25rem,13svh,8.5rem)]" style={{ height: `${ZONES.hero}svh` }}>
           <h1 data-hero-title data-intro className="text-hero font-black tracking-[-0.045em]">
-            L&apos;IA signale.{" "}
+            {t.heroLine1}{" "}
             <br className="lg:hidden" />
-            L&apos;agent décide.
+            {t.heroLine2}
           </h1>
           <div data-intro data-opening className="pointer-events-auto mt-5 flex flex-wrap items-center justify-between gap-x-12 gap-y-6 lg:mt-7">
-            <p data-hero-after className="max-w-[37rem] text-lead">
-              Verbalis repère les infractions dans les vidéos de circulation, lit la plaque et prépare le dossier. Aucune sanction n&apos;est
-              automatique.
+            <p data-hero-after className="max-w-[39rem] text-lead">
+              {t.lead}
             </p>
             <div data-hero-after className="flex flex-wrap items-center gap-x-7 gap-y-2 xl:flex-row-reverse">
               <a href="#installer" className="button button-main">
-                Installer la démo
+                {t.ctaInstall}
               </a>
               <a href={REPOSITORY} className="link py-3 font-semibold">
-                Voir le code
+                {t.ctaCode}
               </a>
             </div>
           </div>
         </div>
 
-        {STEPS.map(({ zone, sign, title, text, place }) => (
+        {t.steps.map(({ zone, sign, title, text, place }) => (
           <div key={zone} className="wrap flex items-end pb-[12svh] lg:items-center lg:pb-0" style={{ height: `${ZONES[zone]}svh` }}>
             <div data-sign className={`sign pointer-events-auto w-full max-w-[27rem] px-7 lg:max-w-[23rem] xl:max-w-[27rem] py-7 sm:px-9 sm:py-9 ${place}`}>
               <div className="flex items-start justify-between gap-5">
@@ -268,7 +239,7 @@ export function Story() {
               <p className="mt-3 text-base leading-[1.55] text-white/90">{text}</p>
               {zone === "plaque" ? (
                 <p className="mt-5 flex w-fit items-stretch overflow-hidden rounded-md bg-white font-data text-3xl font-bold text-ink">
-                  <span className="sr-only">Plaque lue : AB 412 CD</span>
+                  <span className="sr-only">{t.plateSrOnly}</span>
                   <span aria-hidden="true" className="grid place-items-center bg-sign-deep px-2.5 pt-1 text-base text-white">
                     ML
                   </span>
@@ -299,7 +270,7 @@ export function Story() {
           <img src="/images/route-large.webp" alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover max-md:object-top" />
         </picture>
         <div data-case-file className="absolute inset-0 bg-paper opacity-0">
-          <CaseFile slotRef={slot} />
+          <CaseFile locale={locale} slotRef={slot} />
         </div>
         <div ref={view} aria-hidden="true" className="pointer-events-none invisible absolute inset-0 origin-top-left overflow-hidden opacity-0">
           <canvas ref={canvas} className="absolute inset-0 size-full" />
@@ -311,10 +282,10 @@ export function Story() {
           className="invisible absolute inset-x-0 bottom-0 z-10 flex justify-between gap-6 bg-tar/85 px-5 pt-2.5 pb-2 font-data text-xs text-chalk sm:text-[0.8125rem] lg:px-12"
         >
           <span>
-            Image <span data-frame>000</span>
+            {t.hudFrame} <span data-frame>000</span>
           </span>
-          <span className="hidden sm:inline">IA : indicatif, validation humaine requise</span>
-          <span>Reconstitution 3D, données fictives</span>
+          <span className="hidden sm:inline">{t.hudAdvisory}</span>
+          <span>{t.hudDemo}</span>
         </p>
       </div>
     </section>

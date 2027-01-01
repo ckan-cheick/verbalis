@@ -2,29 +2,11 @@
 
 import { useRef, useState } from "react";
 import { gsap, MOTION, useGSAP } from "@/lib/gsap";
+import { COPY, type AuditEntry, type Locale } from "@/lib/i18n";
 import { sha256 } from "@/lib/sha256";
 
-interface Entry {
-  seq: number;
-  ts: string;
-  actor_username: string;
-  actor_role: string;
-  action: string;
-  label: string;
-  target_id: string;
-  reason: string;
-}
-
-const CASE = "DOS-ML-2026-00567";
-const START: Entry[] = [
-  { seq: 1, ts: "2026-12-23T07:52:41+00:00", actor_username: "worker", actor_role: "SYSTEM", action: "DOSSIER_CREATED", label: "Dossier créé", target_id: CASE, reason: "Casque moto signalé par l'IA" },
-  { seq: 2, ts: "2026-12-23T08:14:05+00:00", actor_username: "agent1", actor_role: "AGENT", action: "DOSSIER_VIEWED", label: "Dossier ouvert", target_id: CASE, reason: "Examen de la vidéo" },
-  { seq: 3, ts: "2026-12-23T08:16:32+00:00", actor_username: "agent1", actor_role: "AGENT", action: "DOSSIER_VALIDATED", label: "Dossier validé", target_id: CASE, reason: "Absence de casque clairement constatée" },
-  { seq: 4, ts: "2026-12-23T08:20:10+00:00", actor_username: "superviseur1", actor_role: "SUPERVISOR", action: "INTEGRITY_VERIFIED", label: "Preuves contrôlées", target_id: CASE, reason: "Contrôle de routine" },
-];
-
 /** Same canonical text as `compute_entry_hash` in backend/api/audit/services.py: keys in alphabetical order. */
-function entryHash(entry: Entry, previous: string) {
+function entryHash(entry: AuditEntry, previous: string) {
   return sha256(
     JSON.stringify({
       action: entry.action,
@@ -42,15 +24,24 @@ function entryHash(entry: Entry, previous: string) {
 }
 
 const GENESIS = "0".repeat(64);
-// What the journal recorded, written once and never recomputed.
-const RECORDED = START.reduce<string[]>((hashes, entry, i) => [...hashes, entryHash(entry, hashes[i - 1] ?? GENESIS)], []);
+const buildRecorded = (entries: AuditEntry[]) =>
+  entries.reduce<string[]>((hashes, entry, i) => [...hashes, entryHash(entry, hashes[i - 1] ?? GENESIS)], []);
 
-export function Journal() {
+// What the journal recorded, written once per locale and never recomputed.
+const RECORDED: Record<Locale, string[]> = {
+  fr: buildRecorded(COPY.fr.journal.entries),
+  en: buildRecorded(COPY.en.journal.entries),
+};
+
+export function Journal({ locale }: { locale: Locale }) {
   const root = useRef<HTMLElement>(null);
-  const [reasons, setReasons] = useState(() => START.map((entry) => entry.reason));
+  const t = COPY[locale].journal;
+  const start = t.entries;
+  const recorded = RECORDED[locale];
+  const [reasons, setReasons] = useState(() => start.map((entry) => entry.reason));
 
-  const recomputed = START.map((entry, i) => entryHash({ ...entry, reason: reasons[i] }, RECORDED[i - 1] ?? GENESIS));
-  const broken = recomputed.findIndex((hash, i) => hash !== RECORDED[i]);
+  const recomputed = start.map((entry, i) => entryHash({ ...entry, reason: reasons[i] }, recorded[i - 1] ?? GENESIS));
+  const broken = recomputed.findIndex((hash, i) => hash !== recorded[i]);
   const intact = broken === -1;
 
   useGSAP(
@@ -81,27 +72,19 @@ export function Journal() {
       <div className="wrap grid gap-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20">
         <div className="lg:sticky lg:top-28 lg:self-start">
           <h2 data-title className="text-title">
-            Changez un mot, la chaîne casse.
+            {t.heading}
           </h2>
           <div data-group className="mt-7 max-w-[34rem] space-y-5 text-lead text-chalk-soft">
-            <p>
-              Chaque geste est écrit dans un journal. Chaque ligne porte l&apos;empreinte SHA-256 de la précédente&nbsp;: on ne peut pas en modifier une
-              sans que cela se voie.
-            </p>
-            <p>
-              Essayez&nbsp;: réécrivez un motif. Le calcul est le vrai, fait ici dans votre navigateur avec la même recette que l&apos;application.
-            </p>
-            <p>
-              Les images et les vidéos ont aussi leur empreinte, et leur stockage reste verrouillé pendant toute la durée de
-              conservation.
-            </p>
+            {t.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
           </div>
         </div>
 
         <div>
           <ol data-entries className="relative">
             <span data-road aria-hidden="true" className="road-line absolute top-3 bottom-8 left-[1.0625rem] w-1 [--road:#eef2f0]" />
-            {START.map((entry, i) => {
+            {start.map((entry, i) => {
               const altered = i === broken;
               const doubtful = !intact && i > broken;
               return (
@@ -116,10 +99,12 @@ export function Journal() {
                   <div>
                     <p className="flex flex-wrap items-baseline gap-x-3 pt-1 font-sign text-xl font-bold tracking-tight">
                       {entry.label}
-                      <span className="font-sans text-[0.9375rem] font-normal tracking-normal text-chalk-soft">par {entry.actor_username}</span>
+                      <span className="font-sans text-[0.9375rem] font-normal tracking-normal text-chalk-soft">
+                        {t.byActor} {entry.actor_username}
+                      </span>
                     </p>
                     <label className="mt-3 block">
-                      <span className="sr-only">Motif de l&apos;entrée {entry.seq}</span>
+                      <span className="sr-only">{t.reasonSrOnly(entry.seq)}</span>
                       <input
                         value={reasons[i]}
                         onChange={(event) => setReasons(reasons.map((reason, k) => (k === i ? event.target.value : reason)))}
@@ -129,10 +114,12 @@ export function Journal() {
                       />
                     </label>
                     <p className="mt-2.5 font-data text-sm text-chalk-soft">
-                      <span>Enregistrée {RECORDED[i].slice(0, 12)}…</span>
+                      <span>
+                        {t.recorded} {recorded[i].slice(0, 12)}…
+                      </span>
                       {altered ? (
                         <span className="mt-1 block font-semibold text-alert-bright">
-                          Recalculée <span data-found>{recomputed[i].slice(0, 12)}</span>…
+                          {t.recomputed} <span data-found>{recomputed[i].slice(0, 12)}</span>…
                         </span>
                       ) : null}
                     </p>
@@ -143,11 +130,11 @@ export function Journal() {
           </ol>
           <div className="mt-10 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-3 pl-14">
             <p role="status" className={`font-sign text-lg font-bold ${intact ? "text-chalk" : "text-alert-bright"}`}>
-              {intact ? "Chaîne intacte sur 4 entrées." : `Altération détectée à l'entrée ${broken + 1}.`}
+              {intact ? t.intact(start.length) : t.tampered(broken + 1)}
             </p>
             {intact ? null : (
-              <button type="button" onClick={() => setReasons(START.map((entry) => entry.reason))} className="link min-h-11 cursor-pointer font-medium">
-                Remettre les textes d&apos;origine
+              <button type="button" onClick={() => setReasons(start.map((entry) => entry.reason))} className="link min-h-11 cursor-pointer font-medium">
+                {t.reset}
               </button>
             )}
           </div>
