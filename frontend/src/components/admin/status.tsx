@@ -1,4 +1,7 @@
+"use client";
+
 import React from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { InfractionTypeInfo } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -10,9 +13,9 @@ const TONES = {
 };
 
 const DETECTION = {
-  ACTIVE_MVP: { tone: "ok", label: "En service" },
-  TO_TRAIN: { tone: "off", label: "À venir" },
-  SCHEMA_READY: { tone: "off", label: "À venir" },
+  ACTIVE_MVP: { tone: "ok", fr: "En service", en: "Active" },
+  TO_TRAIN: { tone: "off", fr: "À venir", en: "Coming soon" },
+  SCHEMA_READY: { tone: "off", fr: "À venir", en: "Coming soon" },
 } as const;
 
 /** In the catalogue, but the AI does not detect it yet. */
@@ -21,10 +24,11 @@ export const isComing = (infraction: InfractionTypeInfo) =>
 
 /** Whether the AI really checks an infraction today. */
 export function DetectionStatus({ infraction }: { infraction: InfractionTypeInfo }) {
-  if (!infraction.is_active) return <Status tone="danger">Désactivée</Status>;
-  if (!infraction.is_builtin) return <Status tone="off">Non détectée</Status>;
-  const { tone, label } = DETECTION[infraction.pipeline_status];
-  return <Status tone={tone}>{label}</Status>;
+  const { tr } = useI18n();
+  if (!infraction.is_active) return <Status tone="danger">{tr("Désactivée", "Disabled")}</Status>;
+  if (!infraction.is_builtin) return <Status tone="off">{tr("Non détectée", "Not detected")}</Status>;
+  const { tone, fr, en } = DETECTION[infraction.pipeline_status];
+  return <Status tone={tone}>{tr(fr, en)}</Status>;
 }
 
 /** A state in words; the dot only repeats it. */

@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, FileCheck2, Pencil, Plus, Trash2 } from "lucide-react";
 import { downloadAuthenticatedFile, getStoredUser, hasPermission, SyntheticVehicle } from "@/lib/api";
-import { COMPLIANCE_FILTER_OPTIONS, send, useVehicles } from "@/lib/admin";
+import { getComplianceFilterOptions, send, useVehicles } from "@/lib/admin";
+import { useI18n } from "@/components/i18n-provider";
 import { useConfirm } from "@/components/admin/confirm-dialog";
 import { Column, DataTable, RowTitle } from "@/components/admin/data-table";
 import { ALL, FilterSelect, SelectField, TextField } from "@/components/admin/fields";
@@ -24,22 +25,32 @@ import {
 } from "@/components/keyframery/dialog";
 import { toast } from "@/components/keyframery/toast";
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS_FR: Record<string, string> = {
   MOTO: "Moto",
   TRICYCLE: "Tricycle",
   VOITURE: "Voiture",
   CAMION: "Camion",
   BUS: "Bus",
 };
-const PLATE_FORMATS = [
-  { value: "MALI_NEW", label: "Nouveau (LL CCC LL)" },
-  { value: "MALI_CLASSIC", label: "Classique (LL CCCC MD)" },
-];
-const typeLabel = (type: string) => TYPE_LABELS[type] ?? type;
+const TYPE_LABELS_EN: Record<string, string> = {
+  MOTO: "Motorcycle",
+  TRICYCLE: "Tricycle",
+  VOITURE: "Car",
+  CAMION: "Truck",
+  BUS: "Bus",
+};
 /** The API adds this mark to every owner; the form need not show it. */
 const plainName = (name: string) => name.replace(/^\[FICTIF\]\s*/, "");
 
 export default function VehiclesPage() {
+  const { locale, tr } = useI18n();
+  const typeLabels = locale === "en" ? TYPE_LABELS_EN : TYPE_LABELS_FR;
+  const typeLabel = (value: string) => typeLabels[value] ?? value;
+  const plateFormats = [
+    { value: "MALI_NEW", label: tr("Nouveau (LL CCC LL)", "New (LL CCC LL)") },
+    { value: "MALI_CLASSIC", label: tr("Classique (LL CCCC MD)", "Classic (LL CCCC MD)") },
+  ];
+  const complianceFilterOptions = getComplianceFilterOptions(locale);
   const queryClient = useQueryClient();
   const [user] = useState(getStoredUser);
   const canManageVehicles = hasPermission(user, "vehicles:manage");
@@ -59,7 +70,7 @@ export default function VehiclesPage() {
     ? all?.find((v) => v.id === docsDialog.target.record?.id) ?? docsDialog.target.record
     : null;
   const used = [...new Set(all?.map((vehicle) => vehicle.vehicle_type))];
-  const typeOptions = [...new Set([...Object.keys(TYPE_LABELS), ...used])].map((value) => ({
+  const typeOptions = [...new Set([...Object.keys(TYPE_LABELS_FR), ...used])].map((value) => ({
     value,
     label: typeLabel(value),
   }));
@@ -74,7 +85,7 @@ export default function VehiclesPage() {
   const columns: Column<SyntheticVehicle>[] = [
     {
       key: "plate",
-      header: "Plaque",
+      header: tr("Plaque", "Plate"),
       sort: (vehicle) => vehicle.plate_number,
       cell: (vehicle) => (
         <RowTitle title={vehicle.plate_number} subtitle={vehicle.registration_region} onClick={() => form.show(vehicle)} />
@@ -82,7 +93,7 @@ export default function VehiclesPage() {
     },
     {
       key: "vehicle",
-      header: "Véhicule",
+      header: tr("Véhicule", "Vehicle"),
       sort: (vehicle) => vehicle.brand_model,
       cell: (vehicle) => (
         <div className="min-w-0 max-w-52">
@@ -95,7 +106,7 @@ export default function VehiclesPage() {
     },
     {
       key: "owner",
-      header: "Propriétaire",
+      header: tr("Propriétaire", "Owner"),
       sort: (vehicle) => plainName(vehicle.owner.full_name),
       cell: (vehicle) => (
         <div className="min-w-0 max-w-56">
@@ -106,7 +117,7 @@ export default function VehiclesPage() {
     },
     {
       key: "compliance",
-      header: "Conformité docs",
+      header: tr("Conformité docs", "Document compliance"),
       sort: (vehicle) => complianceRank[vehicle.compliance_summary?.overall_status ?? "COMPLIANT"] ?? 4,
       cell: (vehicle) => (
         <button
@@ -123,7 +134,7 @@ export default function VehiclesPage() {
   const createButton = canManageVehicles ? (
     <Button variant="primary" onClick={() => form.show(null)}>
       <Plus />
-      Nouveau véhicule
+      {tr("Nouveau véhicule", "New vehicle")}
     </Button>
   ) : null;
 
@@ -132,10 +143,15 @@ export default function VehiclesPage() {
     try {
       const params = new URLSearchParams();
       if (compliance !== ALL) params.set("compliance", compliance);
-      await downloadAuthenticatedFile(`/registry/vehicles/export/csv/?${params.toString()}`, "verbalis-vehicules-fictifs.csv");
-      toast.success("Export CSV téléchargé");
+      await downloadAuthenticatedFile(
+        `/registry/vehicles/export/csv/?${params.toString()}`,
+        tr("verbalis-vehicules-fictifs.csv", "verbalis-fictional-vehicles.csv")
+      );
+      toast.success(tr("Export CSV téléchargé", "CSV export downloaded"));
     } catch (error) {
-      toast.error("Export CSV impossible", { description: error instanceof Error ? error.message : undefined });
+      toast.error(tr("Export CSV impossible", "CSV export failed"), {
+        description: error instanceof Error ? error.message : undefined,
+      });
     } finally {
       setExporting(false);
     }
@@ -144,12 +160,15 @@ export default function VehiclesPage() {
   return (
     <>
       <PageHeader
-        title="Véhicules"
-        description="Le registre fictif auquel les plaques lues sont comparées. N'y saisissez jamais de vraie personne ni de vraie plaque."
+        title={tr("Véhicules", "Vehicles")}
+        description={tr(
+          "Le registre fictif auquel les plaques lues sont comparées. N'y saisissez jamais de vraie personne ni de vraie plaque.",
+          "The fictional registry used to match detected plates. Never enter a real person or a real license plate."
+        )}
       >
         <Button disabled={exporting} onClick={() => void exportCsv()}>
           <Download />
-          {exporting ? "Export…" : "Exporter CSV"}
+          {exporting ? tr("Export…", "Exporting…") : tr("Exporter CSV", "Export CSV")}
         </Button>
         {createButton}
       </PageHeader>
@@ -168,7 +187,7 @@ export default function VehiclesPage() {
         searchText={(vehicle) =>
           `${vehicle.plate_number} ${vehicle.plate_normalized} ${vehicle.brand_model} ${vehicle.owner.full_name} ${vehicle.owner.commune}`
         }
-        searchPlaceholder="Rechercher une plaque ou un nom"
+        searchPlaceholder={tr("Rechercher une plaque ou un nom", "Search plate or owner name")}
         filtered={type !== ALL || compliance !== ALL}
         onResetFilters={() => {
           setType(ALL);
@@ -177,42 +196,45 @@ export default function VehiclesPage() {
         filters={
           <>
             <FilterSelect
-              label="Type de véhicule"
-              allLabel="Tous les types"
+              label={tr("Type de véhicule", "Vehicle type")}
+              allLabel={tr("Tous les types", "All types")}
               value={type}
               onChange={setType}
               options={typeOptions.filter((option) => used.includes(option.value))}
             />
             <FilterSelect
-              label="Conformité des documents"
-              allLabel="Toutes conformités"
+              label={tr("Conformité des documents", "Document compliance")}
+              allLabel={tr("Toutes conformités", "All statuses")}
               value={compliance}
               onChange={setCompliance}
-              options={COMPLIANCE_FILTER_OPTIONS}
+              options={complianceFilterOptions}
             />
           </>
         }
         actions={(vehicle) => [
           ...(canManageVehicles
-            ? [{ value: "edit", label: "Modifier", icon: <Pencil />, onSelect: () => form.show(vehicle) }]
+            ? [{ value: "edit", label: tr("Modifier", "Edit"), icon: <Pencil />, onSelect: () => form.show(vehicle) }]
             : []),
-          { value: "docs", label: "Documents", icon: <FileCheck2 />, onSelect: () => docsDialog.show(vehicle) },
+          { value: "docs", label: tr("Documents", "Documents"), icon: <FileCheck2 />, onSelect: () => docsDialog.show(vehicle) },
           ...(canManageVehicles
             ? [
                 {
                   value: "delete",
-                  label: "Supprimer",
+                  label: tr("Supprimer", "Delete"),
                   icon: <Trash2 />,
                   destructive: true,
                   onSelect: () =>
                     confirm({
-                      title: "Supprimer ce véhicule ?",
-                      description: `${vehicle.plate_number} sera supprimé définitivement du registre fictif. Un véhicule lié à un dossier ne peut pas être supprimé.`,
-                      actionLabel: "Supprimer",
+                      title: tr("Supprimer ce véhicule ?", "Delete this vehicle?"),
+                      description: tr(
+                        `${vehicle.plate_number} sera supprimé définitivement du registre fictif. Un véhicule lié à un dossier ne peut pas être supprimé.`,
+                        `${vehicle.plate_number} will be permanently deleted from the fictional registry. A vehicle linked to a case cannot be deleted.`
+                      ),
+                      actionLabel: tr("Supprimer", "Delete"),
                       destructive: true,
                       run: async () => {
                         await send("DELETE", `/registry/vehicles/${vehicle.id}/`);
-                        toast.success("Véhicule supprimé", { description: vehicle.plate_number });
+                        toast.success(tr("Véhicule supprimé", "Vehicle deleted"), { description: vehicle.plate_number });
                         void refresh();
                       },
                     }),
@@ -220,8 +242,11 @@ export default function VehiclesPage() {
               ]
             : []),
         ]}
-        emptyTitle="Aucun véhicule"
-        emptyDescription="Ajoutez un véhicule fictif pour que sa plaque soit reconnue."
+        emptyTitle={tr("Aucun véhicule", "No vehicles")}
+        emptyDescription={tr(
+          "Ajoutez un véhicule fictif pour que sa plaque soit reconnue.",
+          "Add a fictional vehicle so its plate can be matched."
+        )}
         emptyAction={createButton}
       />
 
@@ -229,9 +254,9 @@ export default function VehiclesPage() {
         open={form.target.open}
         visit={form.target.visit}
         onOpenChange={form.setOpen}
-        title={editing ? editing.plate_number : "Nouveau véhicule"}
-        description="Données fictives uniquement."
-        submitLabel={editing ? "Enregistrer" : "Ajouter le véhicule"}
+        title={editing ? editing.plate_number : tr("Nouveau véhicule", "New vehicle")}
+        description={tr("Données fictives uniquement.", "Fictional data only.")}
+        submitLabel={editing ? tr("Enregistrer", "Save") : tr("Ajouter le véhicule", "Add vehicle")}
         width={600}
         fields={[
           "plate_number",
@@ -278,7 +303,10 @@ export default function VehiclesPage() {
               email: values["owner.email"].trim(),
             },
           });
-          toast.success(editing ? "Véhicule modifié" : "Véhicule ajouté", { description: values.plate_number });
+          toast.success(
+            editing ? tr("Véhicule modifié", "Vehicle updated") : tr("Véhicule ajouté", "Vehicle added"),
+            { description: values.plate_number }
+          );
           void refresh();
         }}
       >
@@ -288,24 +316,32 @@ export default function VehiclesPage() {
           );
           return (
             <>
-              {text("plate_number", "Plaque", 32, { placeholder: "AB 123 CD", spellCheck: false })}
-              <SelectField name="plate_format" label="Format de plaque" required value={values.plate_format} onChange={(v) => set("plate_format", v)} options={PLATE_FORMATS} error={errors.plate_format} />
-              <SelectField name="vehicle_type" label="Type" required value={values.vehicle_type} onChange={(v) => set("vehicle_type", v)} options={typeOptions} error={errors.vehicle_type} />
-              {text("brand_model", "Marque et modèle", 120)}
-              {text("color", "Couleur", 60)}
-              {text("year", "Année", 4, { type: "number", min: 1950, max: 2100 })}
-              {text("registration_region", "Zone d'immatriculation", 32)}
-              <h3 className="border-t pt-4 text-[13px] font-semibold sm:col-span-2">Propriétaire fictif</h3>
-              {text("owner.full_name", "Nom complet", 120, { autoComplete: "off", hint: "La mention [FICTIF] est ajoutée automatiquement." })}
-              {text("owner.phone_synthetic", "Téléphone", 40, { autoComplete: "off" })}
-              {text("owner.address", "Adresse", 200, { autoComplete: "off" })}
-              {text("owner.commune", "Commune", 80, { autoComplete: "off" })}
-              {text("owner.email", "E-mail", 254, {
+              {text("plate_number", tr("Plaque", "Plate"), 32, { placeholder: "AB 123 CD", spellCheck: false })}
+              <SelectField name="plate_format" label={tr("Format de plaque", "Plate format")} required value={values.plate_format} onChange={(v) => set("plate_format", v)} options={plateFormats} error={errors.plate_format} />
+              <SelectField name="vehicle_type" label={tr("Type", "Type")} required value={values.vehicle_type} onChange={(v) => set("vehicle_type", v)} options={typeOptions} error={errors.vehicle_type} />
+              {text("brand_model", tr("Marque et modèle", "Make and model"), 120)}
+              {text("color", tr("Couleur", "Color"), 60)}
+              {text("year", tr("Année", "Year"), 4, { type: "number", min: 1950, max: 2100 })}
+              {text("registration_region", tr("Zone d'immatriculation", "Registration area"), 32)}
+              <h3 className="border-t pt-4 text-[13px] font-semibold sm:col-span-2">
+                {tr("Propriétaire fictif", "Fictional owner")}
+              </h3>
+              {text("owner.full_name", tr("Nom complet", "Full name"), 120, {
+                autoComplete: "off",
+                hint: tr("La mention [FICTIF] est ajoutée automatiquement.", "The [FICTIF] tag is added automatically."),
+              })}
+              {text("owner.phone_synthetic", tr("Téléphone", "Phone"), 40, { autoComplete: "off" })}
+              {text("owner.address", tr("Adresse", "Address"), 200, { autoComplete: "off" })}
+              {text("owner.commune", tr("Commune", "Commune / District"), 80, { autoComplete: "off" })}
+              {text("owner.email", tr("E-mail", "Email"), 254, {
                 type: "email",
                 required: false,
                 autoComplete: "off",
                 className: "sm:col-span-2",
-                hint: "Les avis de contravention sont envoyés à cette adresse.",
+                hint: tr(
+                  "Les avis de contravention sont envoyés à cette adresse.",
+                  "Citation notices are sent to this address."
+                ),
               })}
             </>
           );
@@ -316,10 +352,12 @@ export default function VehiclesPage() {
         <DialogContent style={{ "--dialog-width": "720px" } as React.CSSProperties}>
           <DialogHeader>
             <DialogTitle>
-              Documents — {liveDocsVehicle?.plate_number ?? ""}
+              {tr("Documents", "Documents")} — {liveDocsVehicle?.plate_number ?? ""}
             </DialogTitle>
             <DialogDescription>
-              {liveDocsVehicle ? `${liveDocsVehicle.brand_model} · ${liveDocsVehicle.owner.full_name}` : "Données fictives uniquement."}
+              {liveDocsVehicle
+                ? `${liveDocsVehicle.brand_model} · ${liveDocsVehicle.owner.full_name}`
+                : tr("Données fictives uniquement.", "Fictional data only.")}
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4">
@@ -328,9 +366,9 @@ export default function VehiclesPage() {
             ) : null}
           </div>
           <DialogFooter>
-            <DialogClose>Fermer</DialogClose>
+            <DialogClose>{tr("Fermer", "Close")}</DialogClose>
           </DialogFooter>
-          <DialogClose variant="icon" aria-label="Fermer" />
+          <DialogClose variant="icon" aria-label={tr("Fermer", "Close")} />
         </DialogContent>
       </Dialog>
       {confirmDialog}

@@ -137,7 +137,7 @@ export const COPY: Record<Locale, LandingCopy> = {
     skipToContent: "Aller au contenu",
     otherLocale: {
       locale: "en",
-      href: "/en",
+      href: "/",
       short: "EN",
       label: "English",
       ariaLabel: "Voir la page en anglais",
@@ -358,7 +358,7 @@ export const COPY: Record<Locale, LandingCopy> = {
     skipToContent: "Skip to content",
     otherLocale: {
       locale: "fr",
-      href: "/",
+      href: "/fr",
       short: "FR",
       label: "Français",
       ariaLabel: "View this page in French",

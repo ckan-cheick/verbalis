@@ -4,9 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { layers, namedFlavor } from "@protomaps/basemaps";
+import { useI18n } from "@/components/i18n-provider";
 import { ensurePmtilesProtocol } from "@/lib/pmtiles-protocol";
 import { cn } from "@/lib/utils";
 import { API_URL, RegionGeoFeature, SiteInfo } from "@/lib/api";
+import { type Locale, translateSiteType } from "@/lib/i18n";
 
 interface MaliTerritoryMapProps {
   features: RegionGeoFeature[];
@@ -40,14 +42,18 @@ function escapeHtml(value: unknown): string {
   );
 }
 
-function formatPop(n: number | null): string {
+function formatPop(n: number | null, locale: Locale): string {
   if (!n) return "—";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace(".", ",")} M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)} k`;
+  if (n >= 1_000_000) {
+    return locale === "en"
+      ? `${(n / 1_000_000).toFixed(2)}M`
+      : `${(n / 1_000_000).toFixed(2).replace(".", ",")} M`;
+  }
+  if (n >= 1_000) return locale === "en" ? `${Math.round(n / 1_000)}k` : `${Math.round(n / 1_000)} k`;
   return String(n);
 }
 
-function buildProtomapsStyle(flavor: MapFlavor): StyleSpecification {
+function buildProtomapsStyle(flavor: MapFlavor, locale: Locale): StyleSpecification {
   const pmtilesUrl = `${API_URL}/geo/basemap.pmtiles`;
   return {
     version: 8,
@@ -62,7 +68,7 @@ function buildProtomapsStyle(flavor: MapFlavor): StyleSpecification {
       },
     },
     layers: layers("protomaps", namedFlavor(flavor), {
-      lang: "fr",
+      lang: locale,
     }) as unknown as StyleSpecification["layers"],
   };
 }
@@ -114,6 +120,7 @@ export function MaliTerritoryMap({
   onSelectSite,
   onPickCoords,
 }: MaliTerritoryMapProps) {
+  const { locale, tr } = useI18n();
   const [flavor, setFlavor] = useState<MapFlavor>("light");
   const [styleTick, setStyleTick] = useState(0);
 
@@ -126,6 +133,7 @@ export function MaliTerritoryMap({
   const featuresRef = useRef(features);
   const selectedRegionRef = useRef(selectedRegionPcode);
   const pickModeRef = useRef(pickMode);
+  const localeRef = useRef(locale);
   const onPickCoordsRef = useRef(onPickCoords);
   const onSelectRegionRef = useRef(onSelectRegion);
   const onSelectSiteRef = useRef(onSelectSite);
@@ -133,6 +141,7 @@ export function MaliTerritoryMap({
   featuresRef.current = features;
   selectedRegionRef.current = selectedRegionPcode;
   pickModeRef.current = pickMode;
+  localeRef.current = locale;
   onPickCoordsRef.current = onPickCoords;
   onSelectRegionRef.current = onSelectRegion;
   onSelectSiteRef.current = onSelectSite;
@@ -255,7 +264,7 @@ export function MaliTerritoryMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: buildProtomapsStyle("light"),
+      style: buildProtomapsStyle("light", localeRef.current),
       // Editing a placed site: open the map on it.
       center: pickedCoords ? [pickedCoords.lon, pickedCoords.lat] : MALI_CENTER,
       zoom: pickedCoords ? 13 : MALI_ZOOM,
@@ -281,24 +290,38 @@ export function MaliTerritoryMap({
     map.on("mousemove", REGIONS_FILL_ID, (e) => {
       if (pickModeRef.current || !e.features?.length) return;
       map.getCanvas().style.cursor = "pointer";
+      const loc = localeRef.current;
       const props = e.features[0].properties as Record<string, string | number | boolean>;
       const isDistrict = props.is_district === true || props.is_district === "true";
-      const titlePrefix = isDistrict ? "District de " : "Région de ";
+      const titlePrefix = isDistrict
+        ? loc === "en"
+          ? "District of "
+          : "District de "
+        : loc === "en"
+        ? "Region of "
+        : "Région de ";
       const pop = Number(props.population_2022 || 0) || null;
+      const popLabel = loc === "en" ? "Pop. 2022:" : "Pop. 2022 :";
       const sitesCount = Number(props.sites_count || 0);
       const camsCount = Number(props.cameras_count || 0);
       const divSummary = isDistrict
-        ? `${props.arrondissements_count} arr. • ${props.communes_count} quartiers`
+        ? loc === "en"
+          ? `${props.arrondissements_count} arr. • ${props.communes_count} neighborhoods`
+          : `${props.arrondissements_count} arr. • ${props.communes_count} quartiers`
         : `${props.cercles_count} cercles • ${props.communes_count} communes`;
+      const countsSummary =
+        loc === "en"
+          ? `<strong>${sitesCount}</strong> ${sitesCount === 1 ? "site" : "sites"} • <strong>${camsCount}</strong> ${camsCount === 1 ? "camera" : "cameras"}`
+          : `<strong>${sitesCount}</strong> site(s) • <strong>${camsCount}</strong> caméra(s)`;
 
       hoverPopupRef.current
         ?.setLngLat(e.lngLat)
         .setHTML(
           `<div style="font-size:11px;line-height:1.35;color:#0f172a">
             <strong>${titlePrefix}${escapeHtml(props.name)}</strong> <span style="color:#64748b">(${escapeHtml(props.pcode)})</span><br/>
-            <span>Pop. 2022 : <strong>${formatPop(pop)}</strong></span><br/>
+            <span>${popLabel} <strong>${formatPop(pop, loc)}</strong></span><br/>
             <span>${divSummary}</span><br/>
-            <span style="color:#047857"><strong>${sitesCount}</strong> site(s) • <strong>${camsCount}</strong> caméra(s)</span>
+            <span style="color:#047857">${countsSummary}</span>
           </div>`
         )
         .addTo(map);
@@ -351,20 +374,20 @@ export function MaliTerritoryMap({
     };
   }, []);
 
-  // Switch Protomaps flavor (light / dark) cleanly
-  const isFirstFlavorRender = useRef(true);
+  // Switch Protomaps flavor (light / dark) or language cleanly
+  const prevStyleRef = useRef<{ flavor: MapFlavor; locale: Locale }>({ flavor, locale });
   useEffect(() => {
-    if (isFirstFlavorRender.current) {
-      isFirstFlavorRender.current = false;
+    if (prevStyleRef.current.flavor === flavor && prevStyleRef.current.locale === locale) {
       return;
     }
+    prevStyleRef.current = { flavor, locale };
     const map = mapRef.current;
     if (!map) return;
     map.once("style.load", () => {
       setStyleTick((t) => t + 1);
     });
-    map.setStyle(buildProtomapsStyle(flavor));
-  }, [flavor]);
+    map.setStyle(buildProtomapsStyle(flavor, locale));
+  }, [flavor, locale]);
 
   // Update GeoJSON overlay whenever data, selection, or style changes
   useEffect(() => {
@@ -400,7 +423,10 @@ export function MaliTerritoryMap({
 
       const el = document.createElement("button");
       el.type = "button";
-      el.title = `${site.code} — ${site.name} (${site.cameras_count} cam.)`;
+      el.title =
+        locale === "en"
+          ? `${site.code} — ${site.name} (${site.cameras_count} ${site.cameras_count === 1 ? "cam" : "cams"})`
+          : `${site.code} — ${site.name} (${site.cameras_count} cam.)`;
       el.style.cssText = `
         display:flex;align-items:center;justify-content:center;
         width:28px;height:28px;border-radius:9999px;
@@ -409,6 +435,12 @@ export function MaliTerritoryMap({
       `;
       el.textContent = String(site.cameras_count);
 
+      const siteTypeLabel = translateSiteType(site.site_type, site.site_type_display, locale);
+      const camerasCountLabel =
+        locale === "en"
+          ? `${site.cameras_count} ${site.cameras_count === 1 ? "camera" : "cameras"}`
+          : `${site.cameras_count} caméra(s)`;
+
       const popup = new maplibregl.Popup({
         closeButton: false,
         closeOnClick: false,
@@ -416,8 +448,8 @@ export function MaliTerritoryMap({
       }).setHTML(
         `<div style="font-size:11px;line-height:1.3;color:#0f172a">
           <strong>${escapeHtml(site.code)}</strong> — ${escapeHtml(site.name)}<br/>
-          <span style="color:#64748b">${escapeHtml(site.site_type_display)} • ${escapeHtml(site.region_name)}</span><br/>
-          <span style="color:#047857">${site.cameras_count} caméra(s)</span>
+          <span style="color:#64748b">${escapeHtml(siteTypeLabel)} • ${escapeHtml(site.region_name)}</span><br/>
+          <span style="color:#047857">${camerasCountLabel}</span>
         </div>`
       );
 
@@ -439,7 +471,7 @@ export function MaliTerritoryMap({
         .addTo(map);
       siteMarkersRef.current.push(marker);
     });
-  }, [sites, selectedSiteCode]);
+  }, [sites, selectedSiteCode, locale]);
 
   // Follow a site chosen outside the map; one already in close view stays where it is.
   useEffect(() => {
@@ -501,7 +533,7 @@ export function MaliTerritoryMap({
           onClick={zoomNational}
           className="pointer-events-auto h-8 cursor-pointer rounded-lg border border-border bg-card/95 px-3 text-xs font-medium text-foreground shadow-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Tout le Mali
+          {tr("Tout le Mali", "All of Mali")}
         </button>
         <button
           type="button"
@@ -516,7 +548,7 @@ export function MaliTerritoryMap({
             onClick={() => setFlavor((f) => (f === "light" ? "dark" : "light"))}
             className="pointer-events-auto h-8 cursor-pointer rounded-lg border border-border bg-card/95 px-3 text-xs font-medium text-foreground shadow-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {flavor === "light" ? "Fond sombre" : "Fond clair"}
+            {flavor === "light" ? tr("Fond sombre", "Dark basemap") : tr("Fond clair", "Light basemap")}
           </button>
         )}
       </div>
@@ -524,7 +556,7 @@ export function MaliTerritoryMap({
       {/* Pick mode indicator */}
       {pickMode && (
         <div className="absolute bottom-10 sm:bottom-3 left-3 right-12 sm:right-auto z-10 rounded-md bg-slate-900/90 text-white px-2.5 py-1.5 text-xs font-medium shadow-xs">
-          Cliquez sur la carte pour placer le site
+          {tr("Cliquez sur la carte pour placer le site", "Click on the map to place the site")}
         </div>
       )}
 
@@ -537,17 +569,17 @@ export function MaliTerritoryMap({
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-400 border border-emerald-700" />
-            Avec un site
+            {tr("Avec un site", "With a site")}
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-block w-2.5 h-2.5 rounded-sm bg-slate-300 border border-slate-500" />
-            Sans site
+            {tr("Sans site", "No site")}
           </span>
           <span className="flex items-center gap-1">
             <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-700 text-white text-[9px] font-bold">
               2
             </span>
-            Nombre de caméras
+            {tr("Nombre de caméras", "Camera count")}
           </span>
         </div>
       )}

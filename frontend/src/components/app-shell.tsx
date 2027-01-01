@@ -37,8 +37,10 @@ import {
   StatsSummary,
   updateStoredUser,
 } from "@/lib/api";
+import { translateRole } from "@/lib/i18n";
 import { TextField } from "@/components/admin/fields";
 import { FormDialog, useDialogTarget } from "@/components/admin/form-dialog";
+import { LanguageToggle, useI18n } from "@/components/i18n-provider";
 import { toast } from "@/components/keyframery/toast";
 import { ThemeToggle } from "@/components/theme-provider";
 import {
@@ -71,69 +73,79 @@ import {
 
 interface NavItem {
   href: string;
-  label: string;
+  labelFr: string;
+  labelEn: string;
   icon: React.ElementType;
   badge?: "to_review" | "pending_supervision";
   anyOf?: string[];
 }
 
 interface NavGroup {
-  label: string;
+  labelFr: string;
+  labelEn: string;
   items: NavItem[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Traitement",
+    labelFr: "Traitement",
+    labelEn: "Review",
     items: [
-      { href: "/", label: "Dossiers", icon: ClipboardCheck, badge: "to_review", anyOf: ["dossiers:view"] },
+      { href: "/", labelFr: "Dossiers", labelEn: "Cases", icon: ClipboardCheck, badge: "to_review", anyOf: ["dossiers:view"] },
       {
         href: "/supervision",
-        label: "Supervision",
+        labelFr: "Supervision",
+        labelEn: "Supervision",
         icon: UserCheck,
         badge: "pending_supervision",
         anyOf: ["dossiers:supervise", "dossiers:view"],
       },
-      { href: "/videos", label: "Vidéos et analyse", icon: Film, anyOf: ["videos:submit"] },
+      { href: "/videos", labelFr: "Vidéos et analyse", labelEn: "Videos & Analysis", icon: Film, anyOf: ["videos:submit"] },
     ],
   },
   {
-    label: "Contrôle",
+    labelFr: "Contrôle",
+    labelEn: "Monitoring",
     items: [
       {
         href: "/direct",
-        label: "Mur vidéo",
+        labelFr: "Mur vidéo",
+        labelEn: "Video Wall",
         icon: LayoutGrid,
         anyOf: ["cameras:view", "cameras:stream", "cameras:manage"],
       },
       {
         href: "/cameras",
-        label: "Carte du territoire",
+        labelFr: "Carte du territoire",
+        labelEn: "Territory Map",
         icon: MapIcon,
         anyOf: ["cameras:view", "cameras:manage", "sites:manage"],
       },
-      { href: "/audit", label: "Journal d'audit", icon: ScrollText, anyOf: ["audit:view"] },
-      { href: "/evaluation", label: "Évaluation de l'IA", icon: BarChart3, anyOf: ["evaluation:view"] },
+      { href: "/audit", labelFr: "Journal d'audit", labelEn: "Audit Log", icon: ScrollText, anyOf: ["audit:view"] },
+      { href: "/evaluation", labelFr: "Évaluation de l'IA", labelEn: "AI Evaluation", icon: BarChart3, anyOf: ["evaluation:view"] },
     ],
   },
   {
-    label: "Administration",
+    labelFr: "Administration",
+    labelEn: "Administration",
     items: [
-      { href: "/admin", label: "Vue d'ensemble", icon: LayoutDashboard, anyOf: ["stats:overview"] },
-      { href: "/admin/utilisateurs", label: "Utilisateurs", icon: Users, anyOf: ["users:manage"] },
-      { href: "/admin/roles", label: "Rôles et permissions", icon: Shield, anyOf: ["roles:manage"] },
-      { href: "/admin/sites", label: "Sites de contrôle", icon: MapPin, anyOf: ["sites:manage"] },
-      { href: "/admin/cameras", label: "Caméras", icon: Camera, anyOf: ["cameras:manage"] },
-      { href: "/admin/infractions", label: "Infractions", icon: Scale, anyOf: ["infractions:manage"] },
+      { href: "/admin", labelFr: "Vue d'ensemble", labelEn: "Overview", icon: LayoutDashboard, anyOf: ["stats:overview"] },
+      { href: "/admin/utilisateurs", labelFr: "Utilisateurs", labelEn: "Users", icon: Users, anyOf: ["users:manage"] },
+      { href: "/admin/roles", labelFr: "Rôles et permissions", labelEn: "Roles & Permissions", icon: Shield, anyOf: ["roles:manage"] },
+      { href: "/admin/sites", labelFr: "Sites de contrôle", labelEn: "Monitoring Sites", icon: MapPin, anyOf: ["sites:manage"] },
+      { href: "/admin/cameras", labelFr: "Caméras", labelEn: "Cameras", icon: Camera, anyOf: ["cameras:manage"] },
+      { href: "/admin/infractions", labelFr: "Infractions", labelEn: "Violations", icon: Scale, anyOf: ["infractions:manage"] },
       {
         href: "/admin/vehicules",
-        label: "Véhicules",
+        labelFr: "Véhicules",
+        labelEn: "Vehicles",
         icon: CarFront,
         anyOf: ["vehicles:manage", "vehicle_docs:manage"],
       },
       {
         href: "/admin/systeme",
-        label: "Système",
+        labelFr: "Système",
+        labelEn: "System",
         icon: Settings2,
         anyOf: ["stats:overview", "users:manage", "roles:manage"],
       },
@@ -149,33 +161,35 @@ function isCurrent(href: string, pathname: string): boolean {
 
 function ShellTrigger() {
   const { collapsed, isMobile, openMobile } = useSidebar();
+  const { tr } = useI18n();
   const open = isMobile ? openMobile : !collapsed;
-  return <SidebarTrigger aria-label={open ? "Réduire le menu" : "Ouvrir le menu"} className="-ml-1.5" />;
+  return <SidebarTrigger aria-label={open ? tr("Réduire le menu", "Collapse sidebar") : tr("Ouvrir le menu", "Open sidebar")} className="-ml-1.5" />;
 }
 
 const EMPTY_PASSWORDS = { current_password: "", password: "", confirmation: "" };
 
 function PasswordDialog({ open, visit, onOpenChange }: { open: boolean; visit: number; onOpenChange: (open: boolean) => void }) {
+  const { tr } = useI18n();
   return (
     <FormDialog
       open={open}
       visit={visit}
       onOpenChange={onOpenChange}
-      title="Changer mon mot de passe"
-      description="Vos sessions ouvertes sur d'autres appareils seront fermées."
-      submitLabel="Changer le mot de passe"
+      title={tr("Changer mon mot de passe", "Change my password")}
+      description={tr("Vos sessions ouvertes sur d'autres appareils seront fermées.", "Your open sessions on other devices will be signed out.")}
+      submitLabel={tr("Changer le mot de passe", "Change password")}
       fields={["current_password", "password", "confirmation"]}
       initial={EMPTY_PASSWORDS}
       onSubmit={async ({ current_password, password, confirmation }) => {
         if (password !== confirmation) {
-          const message = "Les deux mots de passe sont différents.";
+          const message = tr("Les deux mots de passe sont différents.", "The two passwords do not match.");
           throw new ApiError(message, 400, { confirmation: message });
         }
         await apiFetch("/auth/change-password/", {
           method: "POST",
           body: JSON.stringify({ current_password, password }),
         });
-        toast.success("Mot de passe changé");
+        toast.success(tr("Mot de passe changé", "Password updated"));
       }}
     >
       {({ values, errors, set }) => (
@@ -183,7 +197,7 @@ function PasswordDialog({ open, visit, onOpenChange }: { open: boolean; visit: n
           <TextField
             className="sm:col-span-2"
             name="current_password"
-            label="Mot de passe actuel"
+            label={tr("Mot de passe actuel", "Current password")}
             type="password"
             autoComplete="current-password"
             required
@@ -194,8 +208,8 @@ function PasswordDialog({ open, visit, onOpenChange }: { open: boolean; visit: n
           <TextField
             className="sm:col-span-2"
             name="password"
-            label="Nouveau mot de passe"
-            hint="Au moins 8 caractères."
+            label={tr("Nouveau mot de passe", "New password")}
+            hint={tr("Au moins 8 caractères.", "At least 8 characters.")}
             type="password"
             autoComplete="new-password"
             minLength={8}
@@ -207,7 +221,7 @@ function PasswordDialog({ open, visit, onOpenChange }: { open: boolean; visit: n
           <TextField
             className="sm:col-span-2"
             name="confirmation"
-            label="Confirmer le nouveau mot de passe"
+            label={tr("Confirmer le nouveau mot de passe", "Confirm new password")}
             type="password"
             autoComplete="new-password"
             required
@@ -225,6 +239,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { locale, tr } = useI18n();
   const [user, setUser] = useState<AuthUser | null>(null);
   const isLogin = pathname === "/login";
   const password = useDialogTarget<null>();
@@ -282,16 +297,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 text-muted-foreground">
         <ShieldCheck className="size-7 text-primary" />
-        <p className="text-sm">Vérification de la session…</p>
+        <p className="text-sm">{tr("Vérification de la session…", "Checking session…")}</p>
       </div>
     );
   }
 
   const groups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.anyOf || hasAnyPermission(user, item.anyOf)),
+    label: tr(group.labelFr, group.labelEn),
+    items: group.items
+      .filter((item) => !item.anyOf || hasAnyPermission(user, item.anyOf))
+      .map((item) => ({ ...item, label: tr(item.labelFr, item.labelEn) })),
   })).filter((group) => group.items.length > 0);
   const fullName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username;
+  const roleDisplay = translateRole(user.role, user.role_display, locale);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -313,7 +331,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </SidebarHeader>
 
           <SidebarContent>
-            <nav aria-label="Navigation principale" className="contents">
+            <nav aria-label={tr("Navigation principale", "Main navigation")} className="contents">
               {groups.map((group) => (
                 <SidebarGroup key={group.label}>
                   <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
@@ -355,7 +373,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 render={
                   <button
                     type="button"
-                    aria-label={`Compte de ${fullName}`}
+                    aria-label={tr(`Compte de ${fullName}`, `${fullName}'s account`)}
                     className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg p-1 text-left hover:bg-foreground/[0.04] data-open:bg-foreground/[0.04]"
                   />
                 }
@@ -365,7 +383,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <span className="min-w-0 flex-1 group-data-collapsed/sidebar:hidden">
                   <span className="block truncate text-[13px] leading-4 font-medium">{fullName}</span>
-                  <span className="block truncate text-xs leading-4 text-muted-foreground">{user.role_display}</span>
+                  <span className="block truncate text-xs leading-4 text-muted-foreground">{roleDisplay}</span>
                 </span>
                 <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground group-data-collapsed/sidebar:hidden" />
               </MenuTrigger>
@@ -373,19 +391,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <MenuGroup>
                   <MenuGroupLabel>
                     {user.username}
-                    {user.badge_number ? `, matricule ${user.badge_number}` : ""}
+                    {user.badge_number ? tr(`, matricule ${user.badge_number}`, `, badge ${user.badge_number}`) : ""}
                   </MenuGroupLabel>
                   <MenuItem value="password">
                     <MenuItemIcon>
                       <KeyRound />
                     </MenuItemIcon>
-                    Changer mon mot de passe
+                    {tr("Changer mon mot de passe", "Change my password")}
                   </MenuItem>
                   <MenuItem value="logout">
                     <MenuItemIcon>
                       <LogOut />
                     </MenuItemIcon>
-                    Se déconnecter
+                    {tr("Se déconnecter", "Sign out")}
                   </MenuItem>
                 </MenuGroup>
               </MenuContent>
@@ -394,13 +412,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Sidebar>
 
         <SidebarInset className="flex min-h-0 flex-col">
-          <header className="flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-1.5 sm:px-6">
+          <header className="flex min-h-12 shrink-0 items-center gap-2 border-b px-4 py-1.5 sm:gap-3 sm:px-6">
             <ShellTrigger />
             <p className="min-w-0 flex-1 text-xs leading-4 text-muted-foreground">
-              <strong className="font-semibold text-amber-800 dark:text-amber-300">Données fictives uniquement.</strong> L&apos;IA signale,
-              l&apos;agent décide : aucune sanction automatique.
+              <strong className="font-semibold text-amber-800 dark:text-amber-300">
+                {tr("Données fictives uniquement.", "Fictional data only.")}
+              </strong>{" "}
+              {tr("L'IA signale, l'agent décide : aucune sanction automatique.", "AI flags, an officer decides: no automatic fine.")}
             </p>
-            <ThemeToggle className="ml-auto shrink-0" />
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <LanguageToggle />
+              <ThemeToggle />
+            </div>
           </header>
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
             <div className="mx-auto w-full max-w-[90rem] px-4 py-6 sm:px-6">{children}</div>

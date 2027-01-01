@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Power, Trash2 } from "lucide-react";
 import { apiFetch, LocatePointResponse, RegionHierarchyResponse, SiteInfo } from "@/lib/api";
-import { send, SITE_TYPE_OPTIONS, STATE_OPTIONS, useRegions, useSites } from "@/lib/admin";
+import { getSiteTypeOptions, getStateOptions, send, useRegions, useSites } from "@/lib/admin";
+import { intlLocale, translateSiteType } from "@/lib/i18n";
+import { useI18n } from "@/components/i18n-provider";
 import { useConfirm } from "@/components/admin/confirm-dialog";
 import { Column, DataTable, RowTitle } from "@/components/admin/data-table";
 import { ALL, FilterSelect, SelectField, TextField } from "@/components/admin/fields";
@@ -38,6 +40,8 @@ const noop = () => {};
 const parse = (text: string) => (text.trim() === "" ? NaN : Number(text.replace(",", ".")));
 
 function SiteFields({ values, errors, set, patch }: FormApi<SiteForm>) {
+  const { locale, tr } = useI18n();
+  const siteTypeOptions = getSiteTypeOptions(locale);
   const regions = useRegions();
   const lat = parse(values.lat);
   const lon = parse(values.lon);
@@ -66,9 +70,9 @@ function SiteFields({ values, errors, set, patch }: FormApi<SiteForm>) {
 
   return (
     <>
-      <TextField name="code" label="Code" required maxLength={32} placeholder="SITE-BKO-07" spellCheck={false} value={values.code} onChange={(v) => set("code", v)} error={errors.code} />
-      <SelectField name="site_type" label="Type" required value={values.site_type} onChange={(v) => set("site_type", v)} options={SITE_TYPE_OPTIONS} error={errors.site_type} />
-      <TextField className="sm:col-span-2" name="name" label="Nom" required maxLength={160} value={values.name} onChange={(v) => set("name", v)} error={errors.name} />
+      <TextField name="code" label={tr("Code", "Code")} required maxLength={32} placeholder="SITE-BKO-07" spellCheck={false} value={values.code} onChange={(v) => set("code", v)} error={errors.code} />
+      <SelectField name="site_type" label={tr("Type", "Type")} required value={values.site_type} onChange={(v) => set("site_type", v)} options={siteTypeOptions} error={errors.site_type} />
+      <TextField className="sm:col-span-2" name="name" label={tr("Nom", "Name")} required maxLength={160} value={values.name} onChange={(v) => set("name", v)} error={errors.name} />
 
       <div className="sm:col-span-2">
         <MaliTerritoryMap
@@ -85,36 +89,42 @@ function SiteFields({ values, errors, set, patch }: FormApi<SiteForm>) {
         />
         <p aria-live="polite" className="mt-2 text-xs text-muted-foreground">
           {!placed
-            ? "Cliquez sur la carte ou saisissez les coordonnées. La région est trouvée automatiquement."
+            ? tr(
+                "Cliquez sur la carte ou saisissez les coordonnées. La région est trouvée automatiquement.",
+                "Click on the map or enter coordinates. The region is detected automatically."
+              )
             : located.isPending
-              ? "Recherche de la région…"
+              ? tr("Recherche de la région…", "Looking up region…")
               : located.error
-                ? "La région n'a pas pu être vérifiée."
+                ? tr("La région n'a pas pu être vérifiée.", "Could not verify the region.")
                 : region
-                  ? `Région : ${region.name}`
-                  : "Ce point est hors du Mali."}
+                  ? tr(`Région : ${region.name}`, `Region: ${region.name}`)
+                  : tr("Ce point est hors du Mali.", "This point is outside Mali.")}
         </p>
       </div>
 
-      <TextField name="lat" label="Latitude" required inputMode="decimal" value={values.lat} onChange={(v) => move({ lat: v })} error={errors.lat} />
-      <TextField name="lon" label="Longitude" required inputMode="decimal" value={values.lon} onChange={(v) => move({ lon: v })} error={errors.lon} />
+      <TextField name="lat" label={tr("Latitude", "Latitude")} required inputMode="decimal" value={values.lat} onChange={(v) => move({ lat: v })} error={errors.lat} />
+      <TextField name="lon" label={tr("Longitude", "Longitude")} required inputMode="decimal" value={values.lon} onChange={(v) => move({ lon: v })} error={errors.lon} />
       <SelectField
         name="circonscription"
-        label={region?.is_district ? "Arrondissement" : "Cercle"}
+        label={region?.is_district ? tr("Arrondissement", "District") : tr("Cercle", "Cercle")}
         value={values.circonscription}
         onChange={(v) => set("circonscription", v)}
         disabled={divisions.length === 0}
-        placeholder={divisions.length ? "Non précisé" : "Placez d'abord le site"}
+        placeholder={divisions.length ? tr("Non précisé", "Not specified") : tr("Placez d'abord le site", "Place the site first")}
         options={divisions.map((division) => ({ value: String(division.id), label: division.name }))}
         error={errors.circonscription}
       />
-      <TextField name="locality_label" label="Quartier ou localité" maxLength={160} value={values.locality_label} onChange={(v) => set("locality_label", v)} error={errors.locality_label} />
-      <TextField className="sm:col-span-2" name="address_label" label="Adresse ou repère" required maxLength={255} value={values.address_label} onChange={(v) => set("address_label", v)} error={errors.address_label} />
+      <TextField name="locality_label" label={tr("Quartier ou localité", "Neighborhood or locality")} maxLength={160} value={values.locality_label} onChange={(v) => set("locality_label", v)} error={errors.locality_label} />
+      <TextField className="sm:col-span-2" name="address_label" label={tr("Adresse ou repère", "Address or landmark")} required maxLength={255} value={values.address_label} onChange={(v) => set("address_label", v)} error={errors.address_label} />
     </>
   );
 }
 
 export default function SitesPage() {
+  const { locale, tr } = useI18n();
+  const siteTypeOptions = getSiteTypeOptions(locale);
+  const stateOptions = getStateOptions(locale);
   const queryClient = useQueryClient();
   const sites = useSites();
   const [region, setRegion] = useState(ALL);
@@ -127,7 +137,7 @@ export default function SitesPage() {
 
   const regionOptions = [...new Map(sites.data?.map((site) => [site.region_pcode, site.region_name])).entries()]
     .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label, "fr"));
+    .sort((a, b) => a.label.localeCompare(b.label, intlLocale(locale)));
   const rows = sites.data?.filter(
     (site) =>
       (region === ALL || site.region_pcode === region) &&
@@ -138,24 +148,34 @@ export default function SitesPage() {
   async function toggle(site: SiteInfo) {
     try {
       await send("PATCH", `/sites/${site.id}/`, { is_active: !site.is_active });
-      toast.success(site.is_active ? "Site désactivé" : "Site réactivé", { description: site.name });
+      toast.success(
+        site.is_active ? tr("Site désactivé", "Site disabled") : tr("Site réactivé", "Site reactivated"),
+        { description: site.name }
+      );
       void refresh();
     } catch (error) {
-      toast.error("L'état du site n'a pas changé", { description: (error as Error).message });
+      toast.error(tr("L'état du site n'a pas changé", "Could not update site status"), {
+        description: (error as Error).message,
+      });
     }
   }
 
   const columns: Column<SiteInfo>[] = [
     {
       key: "name",
-      header: "Site",
+      header: tr("Site", "Site"),
       sort: (site) => site.name,
       cell: (site) => <RowTitle title={site.name} subtitle={site.code} onClick={() => form.show(site)} />,
     },
-    { key: "type", header: "Type", sort: (site) => site.site_type_display, cell: (site) => site.site_type_display },
+    {
+      key: "type",
+      header: tr("Type", "Type"),
+      sort: (site) => translateSiteType(site.site_type, site.site_type_display, locale),
+      cell: (site) => translateSiteType(site.site_type, site.site_type_display, locale),
+    },
     {
       key: "place",
-      header: "Localisation",
+      header: tr("Localisation", "Location"),
       sort: (site) => `${site.region_name} ${site.circonscription_name ?? ""}`,
       cell: (site) => (
         <>
@@ -168,31 +188,39 @@ export default function SitesPage() {
     },
     {
       key: "cameras",
-      header: "Caméras",
+      header: tr("Caméras", "Cameras"),
       sort: (site) => site.cameras_count,
       className: "text-right tabular-nums",
       cell: (site) => site.cameras_count,
     },
     {
       key: "state",
-      header: "État",
+      header: tr("État", "Status"),
       sort: (site) => (site.is_active ? 0 : 1),
-      cell: (site) => (site.is_active ? <Status tone="ok">Actif</Status> : <Status tone="off">Désactivé</Status>),
+      cell: (site) =>
+        site.is_active ? (
+          <Status tone="ok">{tr("Actif", "Active")}</Status>
+        ) : (
+          <Status tone="off">{tr("Désactivé", "Disabled")}</Status>
+        ),
     },
   ];
 
   const createButton = (
     <Button variant="primary" onClick={() => form.show(null)}>
       <Plus />
-      Nouveau site
+      {tr("Nouveau site", "New site")}
     </Button>
   );
 
   return (
     <>
       <PageHeader
-        title="Sites de contrôle"
-        description="Les carrefours, ponts et axes surveillés. Chaque caméra est rattachée à un site."
+        title={tr("Sites de contrôle", "Enforcement sites")}
+        description={tr(
+          "Les carrefours, ponts et axes surveillés. Chaque caméra est rattachée à un site.",
+          "Monitored intersections, bridges, and corridors. Every camera is linked to a site."
+        )}
       >
         {createButton}
       </PageHeader>
@@ -207,7 +235,7 @@ export default function SitesPage() {
         searchText={(site) =>
           `${site.name} ${site.code} ${site.region_name} ${site.circonscription_name ?? ""} ${site.locality_label} ${site.address_label}`
         }
-        searchPlaceholder="Rechercher un site"
+        searchPlaceholder={tr("Rechercher un site", "Search sites")}
         filtered={region !== ALL || type !== ALL || state !== ALL}
         onResetFilters={() => {
           setRegion(ALL);
@@ -216,40 +244,64 @@ export default function SitesPage() {
         }}
         filters={
           <>
-            <FilterSelect label="Région" allLabel="Toutes les régions" value={region} onChange={setRegion} options={regionOptions} />
-            <FilterSelect label="Type de site" allLabel="Tous les types" value={type} onChange={setType} options={SITE_TYPE_OPTIONS} />
-            <FilterSelect label="État" allLabel="Tous les états" value={state} onChange={setState} options={STATE_OPTIONS} />
+            <FilterSelect
+              label={tr("Région", "Region")}
+              allLabel={tr("Toutes les régions", "All regions")}
+              value={region}
+              onChange={setRegion}
+              options={regionOptions}
+            />
+            <FilterSelect
+              label={tr("Type de site", "Site type")}
+              allLabel={tr("Tous les types", "All types")}
+              value={type}
+              onChange={setType}
+              options={siteTypeOptions}
+            />
+            <FilterSelect
+              label={tr("État", "Status")}
+              allLabel={tr("Tous les états", "All statuses")}
+              value={state}
+              onChange={setState}
+              options={stateOptions}
+            />
           </>
         }
         actions={(site) => [
-          { value: "edit", label: "Modifier", icon: <Pencil />, onSelect: () => form.show(site) },
+          { value: "edit", label: tr("Modifier", "Edit"), icon: <Pencil />, onSelect: () => form.show(site) },
           {
             value: "toggle",
-            label: site.is_active ? "Désactiver" : "Réactiver",
+            label: site.is_active ? tr("Désactiver", "Disable") : tr("Réactiver", "Reactivate"),
             icon: <Power />,
             onSelect: () => void toggle(site),
           },
           {
             value: "delete",
-            label: "Supprimer",
+            label: tr("Supprimer", "Delete"),
             icon: <Trash2 />,
             destructive: true,
             onSelect: () =>
               confirm({
-                title: "Supprimer ce site ?",
-                description: `« ${site.name} » sera supprimé définitivement. Un site qui a des caméras ne peut pas être supprimé.`,
-                actionLabel: "Supprimer",
+                title: tr("Supprimer ce site ?", "Delete this site?"),
+                description: tr(
+                  `« ${site.name} » sera supprimé définitivement. Un site qui a des caméras ne peut pas être supprimé.`,
+                  `"${site.name}" will be permanently deleted. A site with cameras cannot be deleted.`
+                ),
+                actionLabel: tr("Supprimer", "Delete"),
                 destructive: true,
                 run: async () => {
                   await send("DELETE", `/sites/${site.id}/`);
-                  toast.success("Site supprimé", { description: site.name });
+                  toast.success(tr("Site supprimé", "Site deleted"), { description: site.name });
                   void refresh();
                 },
               }),
           },
         ]}
-        emptyTitle="Aucun site"
-        emptyDescription="Placez un premier site sur la carte, puis rattachez-lui des caméras."
+        emptyTitle={tr("Aucun site", "No sites")}
+        emptyDescription={tr(
+          "Placez un premier site sur la carte, puis rattachez-lui des caméras.",
+          "Place the first site on the map, then attach cameras to it."
+        )}
         emptyAction={createButton}
       />
 
@@ -257,8 +309,8 @@ export default function SitesPage() {
         open={form.target.open}
         visit={form.target.visit}
         onOpenChange={form.setOpen}
-        title={editing ? editing.name : "Nouveau site"}
-        submitLabel={editing ? "Enregistrer" : "Créer le site"}
+        title={editing ? editing.name : tr("Nouveau site", "New site")}
+        submitLabel={editing ? tr("Enregistrer", "Save") : tr("Créer le site", "Create site")}
         width={640}
         fields={["code", "name", "site_type", "lat", "lon", "circonscription", "locality_label", "address_label"]}
         initial={{
@@ -282,7 +334,9 @@ export default function SitesPage() {
             ...(moved ? { lat: Number.isNaN(lat) ? latText : lat, lon: Number.isNaN(lon) ? lonText : lon } : {}),
           };
           await send(editing ? "PATCH" : "POST", editing ? `/sites/${editing.id}/` : "/sites/", body);
-          toast.success(editing ? "Site modifié" : "Site créé", { description: rest.name });
+          toast.success(editing ? tr("Site modifié", "Site updated") : tr("Site créé", "Site created"), {
+            description: rest.name,
+          });
           void refresh();
         }}
       >

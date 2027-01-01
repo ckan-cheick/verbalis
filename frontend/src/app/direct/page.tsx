@@ -23,9 +23,11 @@ import {
 } from "@/components/keyframery/dialog";
 import { SegmentedControl, SegmentedControlItem } from "@/components/keyframery/segmented-control";
 import { toast } from "@/components/keyframery/toast";
+import { useI18n } from "@/components/i18n-provider";
 import { CameraWallTile, DEMO_MULTI_URLS } from "@/components/video-wall";
 import { send, useRegions } from "@/lib/admin";
 import { API_URL, apiFetch, CameraInfo, DossierListItem, getStoredUser, hasAnyPermission } from "@/lib/api";
+import { intlLocale } from "@/lib/i18n";
 import { cn, formatDate } from "@/lib/utils";
 
 type GridLayout = "2x2" | "3x2" | "4x2";
@@ -37,6 +39,9 @@ const GRID_CLASSES: Record<GridLayout, string> = {
 };
 
 export default function VideoWallPage() {
+  const { locale, tr } = useI18n();
+  const trRef = useRef(tr);
+  trRef.current = tr;
   const queryClient = useQueryClient();
   const user = getStoredUser();
   const isAdmin = hasAnyPermission(user, ["cameras:stream", "cameras:manage"]);
@@ -83,7 +88,7 @@ export default function VideoWallPage() {
   useEffect(() => {
     const updateClock = () => {
       setClock(
-        new Intl.DateTimeFormat("fr-FR", {
+        new Intl.DateTimeFormat(intlLocale(locale), {
           day: "2-digit",
           month: "2-digit",
           year: "numeric",
@@ -96,7 +101,7 @@ export default function VideoWallPage() {
     updateClock();
     const id = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [locale]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -142,7 +147,7 @@ export default function VideoWallPage() {
             };
             if (payload.created_at) lastSince = payload.created_at;
             setLiveEventsCount((c) => c + 1);
-            toast.success("Nouveau signalement en direct", {
+            toast.success(trRef.current("Nouveau signalement en direct", "New live alert"), {
               description: `${payload.reference} · ${payload.display_plate} (${payload.camera_code})`,
             });
           } catch {
@@ -196,11 +201,11 @@ export default function VideoWallPage() {
         stream_url: configUrl.trim(),
         live_monitoring_enabled: true,
       });
-      toast.success("Flux configuré et démarré", { description: configUrl.trim() });
+      toast.success(tr("Flux configuré et démarré", "Stream configured and started"), { description: configUrl.trim() });
       setConfigOpen(false);
       refresh();
     } catch (err) {
-      toast.error("Configuration refusée", {
+      toast.error(tr("Configuration refusée", "Configuration failed"), {
         description: err instanceof Error ? err.message : undefined,
       });
     } finally {
@@ -243,13 +248,13 @@ export default function VideoWallPage() {
           }
         : { live_monitoring_enabled: false };
       await send("PATCH", `/cameras/${camera.id}/`, payload);
-      toast.success(enable ? "Flux direct démarré" : "Flux direct arrêté", {
+      toast.success(enable ? tr("Flux direct démarré", "Live stream started") : tr("Flux direct arrêté", "Live stream stopped"), {
         description: camera.code,
       });
       refresh();
     } catch (err) {
-      toast.error("Action refusée", {
-        description: err instanceof Error ? err.message : "Erreur lors de la mise à jour du flux.",
+      toast.error(tr("Action refusée", "Action failed"), {
+        description: err instanceof Error ? err.message : tr("Erreur lors de la mise à jour du flux.", "Error updating the stream."),
       });
     } finally {
       setBusyIds((prev) => ({ ...prev, [camera.id]: false }));
@@ -259,8 +264,8 @@ export default function VideoWallPage() {
   async function startMultiDemo() {
     const targets = cameras.filter((cam) => cam.is_active).slice(0, 4);
     if (targets.length === 0) {
-      toast.error("Aucune caméra active", {
-        description: "Activez d'abord des caméras dans Administration.",
+      toast.error(tr("Aucune caméra active", "No active cameras"), {
+        description: tr("Activez d'abord des caméras dans Administration.", "Enable cameras in Administration first."),
       });
       return;
     }
@@ -272,13 +277,16 @@ export default function VideoWallPage() {
           live_monitoring_enabled: true,
         });
       }
-      toast.success("Démo multi-caméras lancée", {
-        description: `${targets.length} flux activés — connexion IA en cours.`,
+      toast.success(tr("Démo multi-caméras lancée", "Multi-camera demo started"), {
+        description: tr(
+          `${targets.length} flux activés — connexion IA en cours.`,
+          `${targets.length} stream(s) enabled — AI connecting.`
+        ),
       });
       refresh();
     } catch (err) {
-      toast.error("Démarrage incomplet", {
-        description: err instanceof Error ? err.message : "Certains flux n'ont pas pu démarrer.",
+      toast.error(tr("Démarrage incomplet", "Incomplete startup"), {
+        description: err instanceof Error ? err.message : tr("Certains flux n'ont pas pu démarrer.", "Some streams could not be started."),
       });
     } finally {
       setBulkBusy(false);
@@ -295,13 +303,16 @@ export default function VideoWallPage() {
           live_monitoring_enabled: false,
         });
       }
-      toast.success("Tous les flux ont été arrêtés", {
-        description: `${active.length} caméra(s) mise(s) en veille.`,
+      toast.success(tr("Tous les flux ont été arrêtés", "All streams stopped"), {
+        description: tr(
+          `${active.length} caméra(s) mise(s) en veille.`,
+          `${active.length} camera(s) set to standby.`
+        ),
       });
       refresh();
     } catch (err) {
-      toast.error("Arrêt incomplet", {
-        description: err instanceof Error ? err.message : "Erreur réseau.",
+      toast.error(tr("Arrêt incomplet", "Incomplete stop"), {
+        description: err instanceof Error ? err.message : tr("Erreur réseau.", "Network error."),
       });
     } finally {
       setBulkBusy(false);
@@ -331,7 +342,7 @@ export default function VideoWallPage() {
 
   const gridSwitcher = (
     <SegmentedControl
-      aria-label="Disposition de la mosaïque"
+      aria-label={tr("Disposition de la mosaïque", "Video wall layout")}
       value={grid}
       onValueChange={(next) => next && setGrid(next as GridLayout)}
     >
@@ -345,8 +356,11 @@ export default function VideoWallPage() {
     <>
       {!isProjection ? (
         <PageHeader
-          title="Mur vidéo"
-          description="Tous les flux caméras en direct côte à côte. L'IA signale uniquement : aucune sanction automatique."
+          title={tr("Mur vidéo", "Video wall")}
+          description={tr(
+            "Tous les flux caméras en direct côte à côte. L'IA signale uniquement : aucune sanction automatique.",
+            "All live camera streams side by side. AI flags only: no automated sanctions."
+          )}
         >
           {isAdmin ? (
             <>
@@ -357,23 +371,23 @@ export default function VideoWallPage() {
                 }}
               >
                 <Settings2 />
-                Configurer un flux
+                {tr("Configurer un flux", "Configure stream")}
               </Button>
               <Button disabled={bulkBusy} onClick={() => void startMultiDemo()}>
                 <Play />
-                Démo multi-caméras
+                {tr("Démo multi-caméras", "Multi-camera demo")}
               </Button>
               {enabledCount > 0 ? (
                 <Button variant="destructive" disabled={bulkBusy} onClick={() => void stopAllStreams()}>
                   <Square />
-                  Tout arrêter ({enabledCount})
+                  {tr(`Tout arrêter (${enabledCount})`, `Stop all (${enabledCount})`)}
                 </Button>
               ) : null}
             </>
           ) : null}
           <Button variant="primary" onClick={() => void toggleProjection()}>
             <Maximize2 />
-            Mode écran géant
+            {tr("Mode écran géant", "Fullscreen wall")}
           </Button>
         </PageHeader>
       ) : null}
@@ -391,10 +405,10 @@ export default function VideoWallPage() {
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-white">
                 <Radio className={cn("size-4", onlineCount > 0 ? "animate-pulse text-emerald-400" : "text-slate-400")} />
-                VERBALIS · MUR VIDÉO EN DIRECT
+                {tr("VERBALIS · MUR VIDÉO EN DIRECT", "VERBALIS · LIVE VIDEO WALL")}
               </div>
               <span className="rounded bg-slate-800 px-2 py-0.5 text-xs tabular-nums text-emerald-300">
-                {onlineCount} / {visibleCameras.length} en ligne
+                {onlineCount} / {visibleCameras.length} {tr("en ligne", "online")}
               </span>
               <span className="text-xs tabular-nums text-slate-400">{clock}</span>
             </div>
@@ -402,11 +416,11 @@ export default function VideoWallPage() {
               {gridSwitcher}
               <Button size="sm" onClick={() => setShowFeed((prev) => !prev)}>
                 <Bell />
-                {showFeed ? "Masquer alertes" : "Alertes"}
+                {showFeed ? tr("Masquer alertes", "Hide alerts") : tr("Alertes", "Alerts")}
               </Button>
               <Button size="sm" variant="primary" onClick={() => void toggleProjection()}>
                 <Minimize2 />
-                Quitter l&apos;écran géant
+                {tr("Quitter l'écran géant", "Exit fullscreen")}
               </Button>
             </div>
           </div>
@@ -415,8 +429,8 @@ export default function VideoWallPage() {
             <div className="flex flex-wrap items-center gap-2.5">
               {gridSwitcher}
               <FilterSelect
-                label="Région"
-                allLabel="Toutes les régions"
+                label={tr("Région", "Region")}
+                allLabel={tr("Toutes les régions", "All regions")}
                 value={region}
                 onChange={setRegion}
                 options={regionOptions}
@@ -427,7 +441,7 @@ export default function VideoWallPage() {
                 onClick={() => setLiveOnly((prev) => !prev)}
               >
                 <Radio />
-                En ligne uniquement
+                {tr("En ligne uniquement", "Online only")}
               </Button>
               <Button
                 size="sm"
@@ -435,20 +449,21 @@ export default function VideoWallPage() {
                 onClick={() => setShowFeed((prev) => !prev)}
               >
                 <Bell />
-                Fil d&apos;alertes
+                {tr("Fil d'alertes", "Alert feed")}
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <Status tone={sseState === "connected" ? "ok" : "warning"}>
                 {sseState === "connected"
                   ? liveEventsCount > 0
-                    ? `Temps réel SSE (+${liveEventsCount})`
-                    : "Temps réel SSE"
-                  : "Reconnexion…"}
+                    ? tr(`Temps réel SSE (+${liveEventsCount})`, `Live SSE (+${liveEventsCount})`)
+                    : tr("Temps réel SSE", "Live SSE")
+                  : tr("Reconnexion…", "Reconnecting…")}
               </Status>
               <Status tone={onlineCount > 0 ? "ok" : enabledCount > 0 ? "warning" : "off"}>
                 <span className="tabular-nums">
-                  {onlineCount} en ligne · {enabledCount} {enabledCount > 1 ? "activées" : "activée"}
+                  {onlineCount} {tr("en ligne", "online")} · {enabledCount}{" "}
+                  {tr(enabledCount > 1 ? "activées" : "activée", "enabled")}
                 </span>
               </Status>
               <span className="hidden tabular-nums sm:inline">{clock}</span>
@@ -466,8 +481,11 @@ export default function VideoWallPage() {
           {visibleCameras.length === 0 ? (
             <Notice className={isProjection ? "bg-slate-900 text-slate-200" : undefined}>
               {liveOnly
-                ? "Aucune caméra en ligne pour le moment. Désactivez le filtre « En ligne uniquement » ou démarrez un flux."
-                : "Aucune caméra disponible pour ce filtre."}
+                ? tr(
+                    "Aucune caméra en ligne pour le moment. Désactivez le filtre « En ligne uniquement » ou démarrez un flux.",
+                    'No cameras online right now. Turn off the "Online only" filter or start a stream.'
+                  )
+                : tr("Aucune caméra disponible pour ce filtre.", "No cameras match this filter.")}
             </Notice>
           ) : (
             <div className={cn("grid gap-3", GRID_CLASSES[grid])}>
@@ -499,7 +517,7 @@ export default function VideoWallPage() {
                   isProjection ? "border-slate-800" : ""
                 )}
               >
-                <h2 className="text-[13px] font-semibold">Fil d&apos;alertes en direct</h2>
+                <h2 className="text-[13px] font-semibold">{tr("Fil d'alertes en direct", "Live alert feed")}</h2>
                 <Link
                   href="/"
                   className={cn(
@@ -507,11 +525,11 @@ export default function VideoWallPage() {
                     isProjection ? "text-emerald-400" : "text-primary"
                   )}
                 >
-                  Tout voir
+                  {tr("Tout voir", "View all")}
                 </Link>
               </div>
               {latestDossiers.length === 0 ? (
-                <p className="p-4 text-xs text-muted-foreground">Aucun signalement récent.</p>
+                <p className="p-4 text-xs text-muted-foreground">{tr("Aucun signalement récent.", "No recent alerts.")}</p>
               ) : (
                 <ul className={cn("max-h-[70vh] divide-y overflow-y-auto text-xs", isProjection && "divide-slate-800")}>
                   {latestDossiers.map((dossier) => (
@@ -540,12 +558,15 @@ export default function VideoWallPage() {
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
                           <DossierStatus status={dossier.status} label={dossier.status_display} />
-                          <span className="tabular-nums">{formatDate(dossier.event_timestamp)}</span>
+                          <span className="tabular-nums">{formatDate(dossier.event_timestamp, locale)}</span>
                         </div>
                         {dossier.plate_match_status === "EXACT" && dossier.document_alerts?.length > 0 ? (
                           <div className="text-[11px]">
                             <Status tone="danger">
-                              {dossier.document_alerts.length} doc non conforme
+                              {tr(
+                                `${dossier.document_alerts.length} doc non conforme`,
+                                `${dossier.document_alerts.length} non-compliant doc${dossier.document_alerts.length > 1 ? "s" : ""}`
+                              )}
                             </Status>
                           </div>
                         ) : null}
@@ -570,27 +591,33 @@ export default function VideoWallPage() {
         <DialogBackdrop />
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Configurer un flux en direct</DialogTitle>
+            <DialogTitle>{tr("Configurer un flux en direct", "Configure a live stream")}</DialogTitle>
             <DialogDescription>
-              Branchez un flux RTSP, une caméra IP HTTP/MJPEG ou une vidéo de démonstration en boucle sur une caméra.
+              {tr(
+                "Branchez un flux RTSP, une caméra IP HTTP/MJPEG ou une vidéo de démonstration en boucle sur une caméra.",
+                "Connect an RTSP stream, an HTTP/MJPEG IP camera, or a looping demo video to a camera."
+              )}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={(e) => void saveStreamConfig(e)} className="mt-4 space-y-4">
             <SelectField
               name="camera_id"
-              label="Caméra"
+              label={tr("Caméra", "Camera")}
               value={configCamId || String(cameras[0]?.id ?? "")}
               onChange={setConfigCamId}
               options={cameras.map((c) => ({ value: String(c.id), label: `${c.code} — ${c.name}` }))}
             />
             <TextField
               name="stream_url"
-              label="URL du flux (rtsp://, http://, loop://)"
+              label={tr("URL du flux (rtsp://, http://, loop://)", "Stream URL (rtsp://, http://, loop://)")}
               required
               value={configUrl}
               onChange={setConfigUrl}
               placeholder="rtsp://192.168.1.25:554/stream1"
-              hint="Exemple téléphone IP Webcam : http://192.168.1.40:8080/video"
+              hint={tr(
+                "Exemple téléphone IP Webcam : http://192.168.1.40:8080/video",
+                "Phone IP Webcam example: http://192.168.1.40:8080/video"
+              )}
             />
             <div className="flex flex-wrap gap-1.5">
               {DEMO_MULTI_URLS.slice(0, 3).map((url) => (
@@ -600,14 +627,14 @@ export default function VideoWallPage() {
                   onClick={() => setConfigUrl(url)}
                   className="cursor-pointer rounded-md border border-border bg-muted/60 px-2 py-1 text-[11px] hover:bg-accent"
                 >
-                  {url.replace("loop://", "Démo : ")}
+                  {url.replace("loop://", tr("Démo : ", "Demo: "))}
                 </button>
               ))}
             </div>
             <DialogFooter>
-              <DialogClose render={<Button />}>Annuler</DialogClose>
+              <DialogClose render={<Button />}>{tr("Annuler", "Cancel")}</DialogClose>
               <Button type="submit" variant="primary" disabled={configBusy}>
-                {configBusy ? "Démarrage…" : "Enregistrer et démarrer"}
+                {configBusy ? tr("Démarrage…", "Starting…") : tr("Enregistrer et démarrer", "Save and start")}
               </Button>
             </DialogFooter>
           </form>

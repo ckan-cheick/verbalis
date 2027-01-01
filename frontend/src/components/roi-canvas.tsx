@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { Box, Line, Zones } from "@/lib/calibration";
 
 const W = 1000;
@@ -68,6 +69,7 @@ export function RoiCanvas({
   lineLabel: string;
   disabled: boolean;
 }) {
+  const { tr } = useI18n();
   const svg = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ part: Part; from: Point; zones: Zones } | null>(null);
   const [ratio, setRatio] = useState(16 / 9);
@@ -83,7 +85,7 @@ export function RoiCanvas({
       ? {}
       : {
           role: "button",
-          "aria-label": `${label}. Flèches du clavier pour déplacer.`,
+          "aria-label": tr(`${label}. Flèches du clavier pour déplacer.`, `${label}. Use arrow keys to move.`),
           tabIndex: 0,
           onPointerDown: (event: React.PointerEvent) => {
             event.preventDefault();
@@ -146,7 +148,7 @@ export function RoiCanvas({
               : {
                   role: "button",
                   tabIndex: 0,
-                  "aria-label": "Choisir ce feu",
+                  "aria-label": tr("Choisir ce feu", "Select this traffic light"),
                   className: "cursor-pointer outline-none focus-visible:[stroke-width:5]",
                   onClick: () => onChange({ ...zones, box: other }),
                   onKeyDown: (event: React.KeyboardEvent) => {
@@ -169,15 +171,25 @@ export function RoiCanvas({
               fill="rgb(239 68 68 / 0.15)"
               stroke="#ef4444"
               strokeWidth={3}
-              {...grip("box", "Cadre du feu")}
+              {...grip("box", tr("Cadre du feu", "Traffic light box"))}
             />
             <Label x={((box[0] + box[2]) / 2) * W} y={box[1] * H < 34 ? box[3] * H + 24 : box[1] * H - 12} width={W}>
-              Feu
+              {tr("Feu", "Light")}
             </Label>
             {disabled ? null : (
               <>
-                <Handle x={box[0] * W} y={box[1] * H} color="#ef4444" {...grip("box-start", "Coin haut du cadre du feu")} />
-                <Handle x={box[2] * W} y={box[3] * H} color="#ef4444" {...grip("box-end", "Coin bas du cadre du feu")} />
+                <Handle
+                  x={box[0] * W}
+                  y={box[1] * H}
+                  color="#ef4444"
+                  {...grip("box-start", tr("Coin haut du cadre du feu", "Top corner of traffic light box"))}
+                />
+                <Handle
+                  x={box[2] * W}
+                  y={box[3] * H}
+                  color="#ef4444"
+                  {...grip("box-end", tr("Coin bas du cadre du feu", "Bottom corner of traffic light box"))}
+                />
               </>
             )}
           </g>
@@ -201,8 +213,18 @@ export function RoiCanvas({
             {direction !== "FORWARD" ? <Arrow a={a} b={b} side={-1} /> : null}
             {disabled ? null : (
               <>
-                <Handle x={a[0]} y={a[1]} color="#facc15" {...grip("line-0", "Première extrémité de la ligne")} />
-                <Handle x={b[0]} y={b[1]} color="#facc15" {...grip("line-1", "Seconde extrémité de la ligne")} />
+                <Handle
+                  x={a[0]}
+                  y={a[1]}
+                  color="#facc15"
+                  {...grip("line-0", tr("Première extrémité de la ligne", "First endpoint of the line"))}
+                />
+                <Handle
+                  x={b[0]}
+                  y={b[1]}
+                  color="#facc15"
+                  {...grip("line-1", tr("Seconde extrémité de la ligne", "Second endpoint of the line"))}
+                />
               </>
             )}
           </g>

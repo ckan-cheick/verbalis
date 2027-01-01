@@ -1,10 +1,10 @@
 # Page de présentation de Verbalis
 
-Site bilingue (`/` en français, `/en` en anglais), séparé de l'application (`../frontend`). Le défilement fait avancer une vidéo de circulation reconstituée en 3D : feu rouge, sens interdit, moto sans casque, lecture de la plaque. L'image s'arrête, devient un dossier, et le visiteur prend la décision.
+Site bilingue (`/` en anglais par défaut, `/fr` en français), séparé de l'application (`../frontend`). Le défilement fait avancer une vidéo de circulation reconstituée en 3D : feu rouge, sens interdit, moto sans casque, lecture de la plaque. L'image s'arrête, devient un dossier, et le visiteur prend la décision.
 
 Next.js 16, React 19, Tailwind CSS 4, Three.js et GSAP.
 
-En ligne : https://verbalis-system.vercel.app (FR) · https://verbalis-system.vercel.app/en (EN)
+En ligne : https://verbalis-system.vercel.app (EN) · https://verbalis-system.vercel.app/fr (FR)
 
 ## Lancer
 

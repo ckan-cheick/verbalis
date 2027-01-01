@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useRef } from "react";
+import { useI18n } from "@/components/i18n-provider";
 
 /** Enlarges the spot under the mouse, without a click, for a picture or a playing video. */
 export function HoverZoom({ scale = 2.5, children }: { scale?: number; children: React.ReactNode }) {
+  const { tr } = useI18n();
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Written straight to the style: the mouse moves far more often than React should render.
@@ -35,7 +37,7 @@ export function HoverZoom({ scale = 2.5, children }: { scale?: number; children:
         </div>
       </div>
       <p className="mt-1.5 hidden text-xs text-muted-foreground [@media(hover:hover)]:block">
-        Passez la souris pour zoomer.
+        {tr("Passez la souris pour zoomer.", "Hover to zoom.")}
       </p>
     </>
   );

@@ -6,8 +6,8 @@ const LAST_MODIFIED = "2027-01-01";
 export default function sitemap(): MetadataRoute.Sitemap {
   const alternates = {
     languages: {
-      fr: SITE_URL,
-      en: `${SITE_URL}/en`,
+      en: SITE_URL,
+      fr: `${SITE_URL}/fr`,
     },
   };
 
@@ -20,7 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       alternates,
     },
     {
-      url: `${SITE_URL}/en`,
+      url: `${SITE_URL}/fr`,
       lastModified: LAST_MODIFIED,
       changeFrequency: "monthly",
       priority: 0.9,

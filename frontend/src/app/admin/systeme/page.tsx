@@ -5,7 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiFetch, SecurityStatusInfo, StatsSummary, UserSessionItem } from "@/lib/api";
 import { send } from "@/lib/admin";
-import { formatDateTime } from "@/lib/utils";
+import { intlLocale, translateRole, type Locale } from "@/lib/i18n";
+import { formatDateTime, formatPct } from "@/lib/utils";
+import { LanguageSwitcher, useI18n } from "@/components/i18n-provider";
 import { PageHeader } from "@/components/admin/page-header";
 import { Status } from "@/components/admin/status";
 import { Button } from "@/components/keyframery/button";
@@ -49,13 +51,26 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 }
 
 const box = "max-w-4xl rounded-lg border";
-const days = (count: number | undefined) =>
-  count === undefined ? <Skeleton className="h-3.5 w-14" /> : `${count} jour${count > 1 ? "s" : ""}`;
-const percent = (ratio: number | undefined) =>
-  ratio === undefined ? <Skeleton className="h-3.5 w-12" /> : `${Math.round(ratio * 100)} %`;
+const days = (count: number | undefined, locale: Locale) =>
+  count === undefined ? (
+    <Skeleton className="h-3.5 w-14" />
+  ) : locale === "en" ? (
+    `${count} ${count > 1 ? "days" : "day"}`
+  ) : (
+    `${count} jour${count > 1 ? "s" : ""}`
+  );
+const percent = (ratio: number | undefined, locale: Locale) =>
+  ratio === undefined ? <Skeleton className="h-3.5 w-12" /> : formatPct(ratio, locale);
 
-function shortAgent(ua: string): string {
-  if (!ua) return "Client API";
+const ROLE_CODE_BY_DISPLAY: Record<string, string> = {
+  "Agent vérificateur": "AGENT",
+  Superviseur: "SUPERVISOR",
+  Administrateur: "ADMIN",
+  Système: "SYSTEM",
+};
+
+function shortAgent(ua: string, locale: Locale): string {
+  if (!ua) return locale === "en" ? "API client" : "Client API";
   if (ua.includes("Edg/")) return "Microsoft Edge";
   if (ua.includes("Chrome/")) return "Google Chrome";
   if (ua.includes("Firefox/")) return "Mozilla Firefox";
@@ -64,6 +79,7 @@ function shortAgent(ua: string): string {
 }
 
 export default function SystemPage() {
+  const { locale, tr } = useI18n();
   const queryClient = useQueryClient();
   const health = useQuery<Health, Error>({
     queryKey: ["health"],
@@ -88,15 +104,16 @@ export default function SystemPage() {
   const retention = stats.data?.retention_policy;
   const thresholds = stats.data?.supervision_thresholds;
   const camHealth = health.data?.cameras_health;
+  const camAlerts = camHealth ? camHealth.error + camHealth.stale : 0;
 
   async function revokeSession(session: UserSessionItem) {
     try {
       await send("POST", `/auth/sessions/${session.id}/revoke/`);
-      toast.success("Session révoquée", { description: session.username });
+      toast.success(tr("Session révoquée", "Session revoked"), { description: session.username });
       void queryClient.invalidateQueries({ queryKey: ["auth-sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["security-status"] });
     } catch (err) {
-      toast.error("Révocation impossible", {
+      toast.error(tr("Révocation impossible", "Could not revoke session"), {
         description: err instanceof Error ? err.message : undefined,
       });
     }
@@ -105,110 +122,178 @@ export default function SystemPage() {
   return (
     <>
       <PageHeader
-        title="Système"
-        description="L'état des services, la sécurité des accès, les règles de conservation et l'affichage de l'interface."
+        title={tr("Système", "System")}
+        description={tr(
+          "L'état des services, la sécurité des accès, les règles de conservation et l'affichage de l'interface.",
+          "Service health, access security, retention policies, and interface preferences."
+        )}
       />
 
       <Tabs defaultValue="state">
         <div className="-mx-1 mb-4 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
-          <TabsList aria-label="Sections du système">
-            <TabsTab value="state">État</TabsTab>
-            <TabsTab value="security">Sécurité &amp; Sessions</TabsTab>
-            <TabsTab value="rules">Règles</TabsTab>
-            <TabsTab value="display">Affichage</TabsTab>
+          <TabsList aria-label={tr("Sections du système", "System sections")}>
+            <TabsTab value="state">{tr("État", "Status")}</TabsTab>
+            <TabsTab value="security">{tr("Sécurité & Sessions", "Security & Sessions")}</TabsTab>
+            <TabsTab value="rules">{tr("Règles", "Rules")}</TabsTab>
+            <TabsTab value="display">{tr("Affichage", "Display")}</TabsTab>
           </TabsList>
         </div>
 
         <TabsPanel value="state">
           <div className={box}>
-            <Row label="API et base de données" hint={health.data?.postgis_version ? `PostGIS ${health.data.postgis_version}` : undefined}>
+            <Row
+              label={tr("API et base de données", "API and database")}
+              hint={health.data?.postgis_version ? `PostGIS ${health.data.postgis_version}` : undefined}
+            >
               {health.isPending ? (
                 <Skeleton className="h-3.5 w-24" />
               ) : health.data?.database_ok ? (
-                <Status tone="ok">En service</Status>
+                <Status tone="ok">{tr("En service", "Online")}</Status>
               ) : (
-                <Status tone="danger">Indisponible</Status>
+                <Status tone="danger">{tr("Indisponible", "Unavailable")}</Status>
               )}
             </Row>
             <Row
-              label="Stockage WORM (MinIO)"
-              hint="Vérifie l'accessibilité du bucket de preuves immuables (Object Lock GOVERNANCE)."
+              label={tr("Stockage WORM (MinIO)", "WORM storage (MinIO)")}
+              hint={tr(
+                "Vérifie l'accessibilité du bucket de preuves immuables (Object Lock GOVERNANCE).",
+                "Checks reachability of the immutable evidence bucket (Object Lock GOVERNANCE)."
+              )}
             >
               {health.isPending ? (
                 <Skeleton className="h-3.5 w-24" />
               ) : health.data?.minio_ok ? (
-                <Status tone="ok">Connecté</Status>
+                <Status tone="ok">{tr("Connecté", "Connected")}</Status>
               ) : (
-                <Status tone="warning">À vérifier</Status>
+                <Status tone="warning">{tr("À vérifier", "Needs check")}</Status>
               )}
             </Row>
             <Row
-              label="Santé des caméras"
+              label={tr("Santé des caméras", "Camera health")}
               hint={
                 camHealth
-                  ? `${camHealth.total} configurée(s) : ${camHealth.online} en ligne, ${camHealth.stale} signal perdu, ${camHealth.error} en erreur, ${camHealth.idle} inactive(s).`
-                  : "Surveillance de fraîcheur des flux directs."
+                  ? tr(
+                      `${camHealth.total} configurée(s) : ${camHealth.online} en ligne, ${camHealth.stale} signal perdu, ${camHealth.error} en erreur, ${camHealth.idle} inactive(s).`,
+                      `${camHealth.total} configured: ${camHealth.online} online, ${camHealth.stale} signal lost, ${camHealth.error} in error, ${camHealth.idle} idle.`
+                    )
+                  : tr("Surveillance de fraîcheur des flux directs.", "Live stream freshness monitoring.")
               }
             >
               {health.isPending ? (
                 <Skeleton className="h-3.5 w-24" />
-              ) : camHealth && (camHealth.error > 0 || camHealth.stale > 0) ? (
+              ) : camHealth && camAlerts > 0 ? (
                 <Status tone="warning">
-                  {camHealth.error + camHealth.stale} alerte{camHealth.error + camHealth.stale > 1 ? "s" : ""}
+                  {tr(
+                    `${camAlerts} alerte${camAlerts > 1 ? "s" : ""}`,
+                    `${camAlerts} ${camAlerts > 1 ? "alerts" : "alert"}`
+                  )}
                 </Status>
               ) : (
-                <Status tone="ok">{camHealth?.online ?? 0} en ligne</Status>
+                <Status tone="ok">
+                  {tr(`${camHealth?.online ?? 0} en ligne`, `${camHealth?.online ?? 0} online`)}
+                </Status>
               )}
             </Row>
             <Row
-              label="Journal d'audit"
+              label={tr("Journal d'audit", "Audit log")}
               hint={
                 chain.data
                   ? chain.data.valid
-                    ? `${chain.data.total_entries.toLocaleString("fr-FR")} entrées vérifiées : aucune n'a été modifiée ni retirée.`
-                    : `Rupture à l'entrée ${chain.data.broken_at_sequence} : ${chain.data.reason}`
-                  : "Recalcule la chaîne d'empreintes de toutes les entrées."
+                    ? tr(
+                        `${chain.data.total_entries.toLocaleString(intlLocale(locale))} entrées vérifiées : aucune n'a été modifiée ni retirée.`,
+                        `${chain.data.total_entries.toLocaleString(intlLocale(locale))} entries verified: none were modified or removed.`
+                      )
+                    : tr(
+                        `Rupture à l'entrée ${chain.data.broken_at_sequence} : ${chain.data.reason}`,
+                        `Chain broken at entry ${chain.data.broken_at_sequence}: ${chain.data.reason}`
+                      )
+                  : tr(
+                      "Recalcule la chaîne d'empreintes de toutes les entrées.",
+                      "Recomputes the hash chain across all entries."
+                    )
               }
             >
               {chain.isPending ? (
                 <Skeleton className="h-3.5 w-24" />
               ) : chain.error ? (
-                <Status tone="warning">Non vérifié</Status>
+                <Status tone="warning">{tr("Non vérifié", "Unverified")}</Status>
               ) : chain.data.valid ? (
-                <Status tone="ok">Intègre</Status>
+                <Status tone="ok">{tr("Intègre", "Intact")}</Status>
               ) : (
-                <Status tone="danger">Altéré</Status>
+                <Status tone="danger">{tr("Altéré", "Tampered")}</Status>
               )}
             </Row>
-            <Row label="Analyses vidéo" hint="Le nombre de vidéos en attente ou en cours d'analyse.">
-              {stats.data ? stats.data.jobs.pending + stats.data.jobs.processing : stats.error ? "Inconnu" : <Skeleton className="h-3.5 w-8" />}
+            <Row
+              label={tr("Analyses vidéo", "Video analyses")}
+              hint={tr(
+                "Le nombre de vidéos en attente ou en cours d'analyse.",
+                "Number of videos queued or currently being analyzed."
+              )}
+            >
+              {stats.data ? (
+                stats.data.jobs.pending + stats.data.jobs.processing
+              ) : stats.error ? (
+                tr("Inconnu", "Unknown")
+              ) : (
+                <Skeleton className="h-3.5 w-8" />
+              )}
             </Row>
           </div>
           <Button className="mt-4" onClick={() => Promise.all([health.refetch(), chain.refetch(), stats.refetch()])}>
             <RefreshCw />
-            Vérifier à nouveau
+            {tr("Vérifier à nouveau", "Check again")}
           </Button>
         </TabsPanel>
 
         <TabsPanel value="security">
           <div className={box}>
-            <Row label="Hachage des mots de passe" hint="Algorithme résistant au cassage matériel.">
+            <Row
+              label={tr("Hachage des mots de passe", "Password hashing")}
+              hint={tr("Algorithme résistant au cassage matériel.", "Hardware-resistant password hashing algorithm.")}
+            >
               <Status tone="ok">{security.data?.password_hasher ?? "Argon2id"}</Status>
             </Row>
-            <Row label="Double authentification (2FA TOTP)" hint="Exigée sur tous les comptes avant émission du JWT.">
-              <Status tone="ok">Obligatoire</Status>
+            <Row
+              label={tr("Double authentification (2FA TOTP)", "Two-factor authentication (2FA TOTP)")}
+              hint={tr(
+                "Exigée sur tous les comptes avant émission du JWT.",
+                "Required on all accounts before issuing a JWT."
+              )}
+            >
+              <Status tone="ok">{tr("Obligatoire", "Required")}</Status>
             </Row>
-            <Row label="Verrouillage anti-brute-force" hint="Bloque temporairement le compte après échecs consécutifs (mot de passe ou 2FA).">
+            <Row
+              label={tr("Verrouillage anti-brute-force", "Brute-force lockout")}
+              hint={tr(
+                "Bloque temporairement le compte après échecs consécutifs (mot de passe ou 2FA).",
+                "Temporarily locks the account after consecutive failures (password or 2FA)."
+              )}
+            >
               {security.data
-                ? `${security.data.lockout_max_attempts} échecs → ${security.data.lockout_minutes} min`
+                ? tr(
+                    `${security.data.lockout_max_attempts} échecs → ${security.data.lockout_minutes} min`,
+                    `${security.data.lockout_max_attempts} failures → ${security.data.lockout_minutes} min`
+                  )
                 : <Skeleton className="h-3.5 w-28" />}
             </Row>
-            <Row label="Limitation de débit (Rate limiting)" hint="Requêtes maximales autorisées sur les endpoints d'authentification.">
+            <Row
+              label={tr("Limitation de débit (Rate limiting)", "Rate limiting")}
+              hint={tr(
+                "Requêtes maximales autorisées sur les endpoints d'authentification.",
+                "Maximum allowed requests on authentication endpoints."
+              )}
+            >
               {security.data
                 ? `Login ${security.data.throttle_rates.login ?? "—"} · 2FA ${security.data.throttle_rates.verify_2fa ?? "—"}`
                 : <Skeleton className="h-3.5 w-28" />}
             </Row>
-            <Row label="Échecs de connexion (24h)" hint="Tentatives invalides ou bloquées enregistrées dans le journal d'audit.">
+            <Row
+              label={tr("Échecs de connexion (24h)", "Failed sign-ins (24h)")}
+              hint={tr(
+                "Tentatives invalides ou bloquées enregistrées dans le journal d'audit.",
+                "Invalid or blocked attempts recorded in the audit log."
+              )}
+            >
               {security.data ? (
                 <Status tone={security.data.failed_logins_24h > 10 ? "warning" : "ok"}>
                   {security.data.failed_logins_24h}
@@ -217,7 +302,13 @@ export default function SystemPage() {
                 <Skeleton className="h-3.5 w-12" />
               )}
             </Row>
-            <Row label="En-têtes de sécurité HTTP" hint="Protection anti-clickjacking, nosniff et politique Referrer.">
+            <Row
+              label={tr("En-têtes de sécurité HTTP", "HTTP security headers")}
+              hint={tr(
+                "Protection anti-clickjacking, nosniff et politique Referrer.",
+                "Clickjacking protection, nosniff, and Referrer policy."
+              )}
+            >
               {security.data ? (
                 <span className="text-xs text-muted-foreground">
                   X-Frame: {security.data.security_headers.x_frame_options} · nosniff:{" "}
@@ -227,12 +318,18 @@ export default function SystemPage() {
                 <Skeleton className="h-3.5 w-28" />
               )}
             </Row>
-            <Row label="Mode environnement" hint="En production, utilisez deploy/docker-compose.prod.yml (HTTPS Caddy, DEBUG=False, DEMO=false).">
+            <Row
+              label={tr("Mode environnement", "Environment mode")}
+              hint={tr(
+                "En production, utilisez deploy/docker-compose.prod.yml (HTTPS Caddy, DEBUG=False, DEMO=false).",
+                "In production, use deploy/docker-compose.prod.yml (HTTPS Caddy, DEBUG=False, DEMO=false)."
+              )}
+            >
               {security.data ? (
                 security.data.debug_mode || security.data.demo_mode ? (
-                  <Status tone="warning">Démonstration / Dev</Status>
+                  <Status tone="warning">{tr("Démonstration / Dev", "Demo / Dev")}</Status>
                 ) : (
-                  <Status tone="ok">Production</Status>
+                  <Status tone="ok">{tr("Production", "Production")}</Status>
                 )
               ) : (
                 <Skeleton className="h-3.5 w-24" />
@@ -245,15 +342,18 @@ export default function SystemPage() {
               <div>
                 <h2 className="flex items-center gap-2 text-sm font-semibold">
                   <ShieldCheck className="size-4 text-primary" />
-                  Sessions actives ({sessions.data?.length ?? 0})
+                  {tr("Sessions actives", "Active sessions")} ({sessions.data?.length ?? 0})
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Révoquer une session invalide immédiatement son jeton JWT et empêche son renouvellement.
+                  {tr(
+                    "Révoquer une session invalide immédiatement son jeton JWT et empêche son renouvellement.",
+                    "Revoking a session immediately invalidates its JWT token and prevents refresh."
+                  )}
                 </p>
               </div>
               <Button size="sm" onClick={() => void sessions.refetch()}>
                 <RefreshCw />
-                Actualiser
+                {tr("Actualiser", "Refresh")}
               </Button>
             </div>
 
@@ -261,24 +361,24 @@ export default function SystemPage() {
               <table className="w-full text-left text-[13px]">
                 <thead className="border-b bg-muted/60 text-xs text-muted-foreground">
                   <tr>
-                    <th className="px-3 py-2 font-medium">Utilisateur</th>
-                    <th className="px-3 py-2 font-medium">Adresse IP</th>
-                    <th className="px-3 py-2 font-medium">Navigateur</th>
-                    <th className="px-3 py-2 font-medium">Dernière activité</th>
-                    <th className="px-3 py-2 text-right font-medium">Action</th>
+                    <th className="px-3 py-2 font-medium">{tr("Utilisateur", "User")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("Adresse IP", "IP address")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("Navigateur", "Browser")}</th>
+                    <th className="px-3 py-2 font-medium">{tr("Dernière activité", "Last activity")}</th>
+                    <th className="px-3 py-2 text-right font-medium">{tr("Action", "Action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {sessions.isPending ? (
                     <tr>
                       <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
-                        Chargement des sessions…
+                        {tr("Chargement des sessions…", "Loading sessions…")}
                       </td>
                     </tr>
                   ) : (sessions.data ?? []).length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
-                        Aucune session suivie active.
+                        {tr("Aucune session suivie active.", "No active tracked sessions.")}
                       </td>
                     </tr>
                   ) : (
@@ -286,16 +386,20 @@ export default function SystemPage() {
                       <tr key={s.id}>
                         <td className="px-3 py-2.5">
                           <div className="font-medium">{s.username}</div>
-                          <div className="text-xs text-muted-foreground">{s.role_display}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {translateRole(ROLE_CODE_BY_DISPLAY[s.role_display] ?? s.role_display, s.role_display, locale)}
+                          </div>
                         </td>
                         <td className="px-3 py-2.5 font-mono text-xs">{s.ip_address || "—"}</td>
-                        <td className="px-3 py-2.5 text-xs text-muted-foreground">{shortAgent(s.user_agent)}</td>
+                        <td className="px-3 py-2.5 text-xs text-muted-foreground">
+                          {shortAgent(s.user_agent, locale)}
+                        </td>
                         <td className="px-3 py-2.5 whitespace-nowrap text-xs tabular-nums">
-                          {formatDateTime(s.last_seen_at)}
+                          {formatDateTime(s.last_seen_at, locale)}
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           {s.is_current ? (
-                            <Status tone="ok">Session actuelle</Status>
+                            <Status tone="ok">{tr("Session actuelle", "Current session")}</Status>
                           ) : (
                             <Button
                               size="sm"
@@ -303,7 +407,7 @@ export default function SystemPage() {
                               onClick={() => void revokeSession(s)}
                             >
                               <LogOut />
-                              Révoquer
+                              {tr("Révoquer", "Revoke")}
                             </Button>
                           )}
                         </td>
@@ -318,39 +422,93 @@ export default function SystemPage() {
 
         <TabsPanel value="rules">
           {stats.error ? (
-            <p role="alert" className="text-sm text-destructive">Les règles n&apos;ont pas pu être chargées : {stats.error.message}</p>
+            <p role="alert" className="text-sm text-destructive">
+              {tr("Les règles n'ont pas pu être chargées :", "Could not load rules:")} {stats.error.message}
+            </p>
           ) : (
             <div className={box}>
-              <Row label="Dossiers en cours" hint="Durée de conservation des preuves.">{days(retention?.default_days)}</Row>
-              <Row label="Dossiers rejetés">{days(retention?.rejected_days)}</Row>
-              <Row label="Dossiers validés">{days(retention?.validated_days)}</Row>
-              <Row label="Lecture de plaque" hint="Sous cette confiance, le dossier passe devant un superviseur.">
-                {percent(thresholds?.ocr_confidence_min)}
+              <Row
+                label={tr("Dossiers en cours", "Open cases")}
+                hint={tr("Durée de conservation des preuves.", "Evidence retention period.")}
+              >
+                {days(retention?.default_days, locale)}
               </Row>
-              <Row label="Contrôle qualité" hint="Part des autres dossiers envoyés au hasard en supervision.">
-                {percent(thresholds?.qa_sample_rate)}
+              <Row label={tr("Dossiers rejetés", "Rejected cases")}>{days(retention?.rejected_days, locale)}</Row>
+              <Row label={tr("Dossiers validés", "Validated cases")}>{days(retention?.validated_days, locale)}</Row>
+              <Row
+                label={tr("Lecture de plaque", "Plate recognition")}
+                hint={tr(
+                  "Sous cette confiance, le dossier passe devant un superviseur.",
+                  "Below this confidence level, the case is routed to a supervisor."
+                )}
+              >
+                {percent(thresholds?.ocr_confidence_min, locale)}
+              </Row>
+              <Row
+                label={tr("Contrôle qualité", "Quality control")}
+                hint={tr(
+                  "Part des autres dossiers envoyés au hasard en supervision.",
+                  "Share of other cases randomly sampled for supervision."
+                )}
+              >
+                {percent(thresholds?.qa_sample_rate, locale)}
               </Row>
             </div>
           )}
           <p className="mt-3 max-w-3xl text-[13px] text-muted-foreground">
-            Ces valeurs se changent dans le fichier <code className="rounded bg-muted px-1 py-0.5 text-xs">.env</code> du serveur, puis au
-            redémarrage de l&apos;API. Le seuil propre à chaque infraction se règle dans la section Infractions.
+            {locale === "en" ? (
+              <>
+                These values are configured in the server&apos;s{" "}
+                <code className="rounded bg-muted px-1 py-0.5 text-xs">.env</code> file and take effect after restarting
+                the API. Each violation&apos;s own threshold is configured in the Violations section.
+              </>
+            ) : (
+              <>
+                Ces valeurs se changent dans le fichier <code className="rounded bg-muted px-1 py-0.5 text-xs">.env</code> du
+                serveur, puis au redémarrage de l&apos;API. Le seuil propre à chaque infraction se règle dans la section
+                Infractions.
+              </>
+            )}
           </p>
         </TabsPanel>
 
         <TabsPanel value="display">
           <div className={box}>
             <Row
-              label="Thème"
-              hint="Choisissez l'apparence claire, sombre ou alignée sur votre système (mémorisé pour ce navigateur)."
+              label={tr("Langue", "Language")}
+              hint={tr(
+                "Choisissez la langue de l'interface (mémorisée pour ce navigateur).",
+                "Choose the interface language (saved in this browser)."
+              )}
             >
-              <ThemeSwitcher aria-label="Thème de l'interface" />
+              <LanguageSwitcher />
             </Row>
-            <Row label="Animations" hint="Pour ce navigateur seulement. Si votre système demande moins d'animations, il reste prioritaire.">
+            <Row
+              label={tr("Thème", "Theme")}
+              hint={tr(
+                "Choisissez l'apparence claire, sombre ou alignée sur votre système (mémorisé pour ce navigateur).",
+                "Choose light, dark, or system-matched appearance (saved in this browser)."
+              )}
+            >
+              <ThemeSwitcher aria-label={tr("Thème de l'interface", "Interface theme")} />
+            </Row>
+            <Row
+              label={tr("Animations", "Animations")}
+              hint={tr(
+                "Pour ce navigateur seulement. Si votre système demande moins d'animations, il reste prioritaire.",
+                "For this browser only. If your OS requests reduced motion, it takes precedence."
+              )}
+            >
               <PreferenceSwitcher
                 preference={motionStyle}
-                aria-label="Style des animations"
-                labels={{ subtle: "Discret", calm: "Calme", springy: "Souple", snappy: "Vif", playful: "Ludique" }}
+                aria-label={tr("Style des animations", "Animation style")}
+                labels={{
+                  subtle: tr("Discret", "Subtle"),
+                  calm: tr("Calme", "Calm"),
+                  springy: tr("Souple", "Springy"),
+                  snappy: tr("Vif", "Snappy"),
+                  playful: tr("Ludique", "Playful"),
+                }}
               />
             </Row>
           </div>

@@ -12,7 +12,7 @@
 
 Verbalis is an **open-source**, **self-hosted** **AI traffic violation detection** and **Automatic License Plate Recognition (ALPR / ANPR)** road-safety prototype designed for Mali. It analyzes traffic video **entirely on CPU using ONNX Runtime (no GPU, zero AGPL-3.0 / Ultralytics dependencies)**, detects violations (no motorcycle helmet, red-light running, wrong-way driving), reads license plates, and builds tamper-evident case files. **A human officer always decides** (*human-in-the-loop*): no fine is ever issued automatically.
 
-**Live interactive overview: [verbalis-system.vercel.app/en](https://verbalis-system.vercel.app/en)** ([Version française](https://verbalis-system.vercel.app))
+**Live interactive overview: [verbalis-system.vercel.app](https://verbalis-system.vercel.app)** ([Version française](https://verbalis-system.vercel.app/fr))
 
 ![Verbalis case file: AI detection, ALPR license plate reading, evidence viewer, and human officer decision](docs/images/dossier.png)
 

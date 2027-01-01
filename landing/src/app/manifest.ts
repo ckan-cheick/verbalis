@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Verbalis — Surveillance routière IA open source",
+    name: "Verbalis — Open-Source AI Traffic Violation Detection & ALPR",
     short_name: "Verbalis",
     description:
-      "Prototype open source de surveillance routière assistée par IA et lecture de plaques (LAPI/ALPR) sur CPU, avec validation humaine obligatoire.",
+      "Open-source AI road-safety prototype for Mali: CPU-only ONNX violation detection, ALPR license plate reading, tamper-evident WORM evidence, and mandatory human review.",
     start_url: "/",
     display: "standalone",
     background_color: "#f4f7f6",

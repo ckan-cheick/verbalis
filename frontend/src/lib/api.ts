@@ -1,3 +1,5 @@
+import { getStoredLocale } from "@/lib/i18n";
+
 export type UserRole = string;
 
 export interface PermissionItem {
@@ -793,7 +795,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     if (window.location.pathname !== "/login") {
       window.location.href = "/login";
     }
-    throw new ApiError("Session expirée", 401, null);
+    throw new ApiError(getStoredLocale() === "en" ? "Session expired" : "Session expirée", 401, null);
   }
 
   const contentType = resp.headers.get("content-type") || "";
@@ -805,7 +807,11 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
         : typeof data === "object" && data !== null
         ? errorMessages(data).join(" ")
         : String(data);
-    throw new ApiError(detail || `Erreur HTTP ${resp.status}`, resp.status, data);
+    throw new ApiError(
+      detail || (getStoredLocale() === "en" ? `HTTP error ${resp.status}` : `Erreur HTTP ${resp.status}`),
+      resp.status,
+      data
+    );
   }
   return data as T;
 }
@@ -818,7 +824,7 @@ export async function downloadAuthenticatedFile(path: string, fallbackFilename: 
   const url = path.startsWith("http") ? path : `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const resp = await fetch(url, { headers });
   if (!resp.ok) {
-    let message = `Erreur HTTP ${resp.status}`;
+    let message = getStoredLocale() === "en" ? `HTTP error ${resp.status}` : `Erreur HTTP ${resp.status}`;
     try {
       const json = await resp.json();
       if (json && typeof json === "object" && "detail" in json) {

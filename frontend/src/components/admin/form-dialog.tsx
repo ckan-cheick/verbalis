@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/keyframery/dialog";
+import { useI18n } from "@/components/i18n-provider";
 import { ApiError } from "@/lib/api";
 
 export interface DialogTarget<T> {
@@ -80,6 +81,7 @@ export function FormDialog<V extends object>({
   onSubmit,
   children,
 }: FormDialogProps<V>) {
+  const { tr } = useI18n();
   const formRef = useRef<HTMLFormElement>(null);
   const [seen, setSeen] = useState(visit);
   const [values, setValues] = useState(initial);
@@ -125,7 +127,10 @@ export function FormDialog<V extends object>({
         setMessage(
           error instanceof ApiError
             ? error.message
-            : "Le serveur ne répond pas. Vérifiez la connexion, puis réessayez."
+            : tr(
+                "Le serveur ne répond pas. Vérifiez la connexion, puis réessayez.",
+                "The server is not responding. Check your connection and try again."
+              )
         );
       }
       requestAnimationFrame(() =>
@@ -155,11 +160,11 @@ export function FormDialog<V extends object>({
             </p>
           ) : null}
           <DialogFooter>
-            <DialogClose disabled={saving}>Annuler</DialogClose>
+            <DialogClose disabled={saving}>{tr("Annuler", "Cancel")}</DialogClose>
             <Button
               type="submit"
               variant="primary"
-              pendingAnnouncement="Enregistrement en cours"
+              pendingAnnouncement={tr("Enregistrement en cours", "Saving")}
               onClick={(event) => {
                 event.preventDefault();
                 if (!formRef.current?.reportValidity()) return;
@@ -170,7 +175,7 @@ export function FormDialog<V extends object>({
             </Button>
           </DialogFooter>
         </form>
-        <DialogClose variant="icon" aria-label="Fermer" disabled={saving} />
+        <DialogClose variant="icon" aria-label={tr("Fermer", "Close")} disabled={saving} />
       </DialogContent>
     </Dialog>
   );

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/keyframery/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/keyframery/segmented-control";
 import { cn } from "@/lib/utils";
@@ -100,15 +101,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 export function useTheme(): ThemeContextValue {
   const ctx = React.useContext(ThemeContext);
   if (!ctx) {
-    throw new Error("useTheme doit être utilisé dans un ThemeProvider.");
+    throw new Error("useTheme must be used inside a ThemeProvider.");
   }
   return ctx;
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, toggleTheme, mounted } = useTheme();
+  const { tr } = useI18n();
   const isDark = mounted && resolvedTheme === "dark";
-  const label = isDark ? "Passer au thème clair" : "Passer au thème sombre";
+  const label = isDark ? tr("Passer au thème clair", "Switch to light theme") : tr("Passer au thème sombre", "Switch to dark theme");
 
   return (
     <Button
@@ -130,7 +132,7 @@ export function ThemeToggle({ className }: { className?: string }) {
         <Moon className="size-4 shrink-0" aria-hidden="true" />
       )}
       <span className="hidden sm:inline" suppressHydrationWarning>
-        {isDark ? "Clair" : "Sombre"}
+        {isDark ? tr("Clair", "Light") : tr("Sombre", "Dark")}
       </span>
     </Button>
   );
@@ -139,13 +141,14 @@ export function ThemeToggle({ className }: { className?: string }) {
 export function ThemeSwitcher({
   className,
   style,
-  "aria-label": ariaLabel = "Thème de l'interface",
+  "aria-label": ariaLabel,
 }: {
   className?: string;
   style?: React.CSSProperties;
   "aria-label"?: string;
 }) {
   const { theme, setTheme } = useTheme();
+  const { tr } = useI18n();
   const themeVars = {
     "--segmented-control-track": "var(--preferences-track,var(--muted))",
     "--segmented-control-key": "var(--preferences-key,var(--kf-preferences-key))",
@@ -165,26 +168,26 @@ export function ThemeSwitcher({
           setTheme(next);
         }
       }}
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? tr("Thème de l'interface", "Interface theme")}
       className={cn("[--kf-preferences-key:var(--background)] dark:[--kf-preferences-key:var(--accent)]", className)}
       style={{ ...themeVars, ...style }}
     >
       <SegmentedControlItem value="light">
         <span className="inline-flex items-center gap-1.5">
           <Sun className="size-3.5" aria-hidden="true" />
-          Clair
+          {tr("Clair", "Light")}
         </span>
       </SegmentedControlItem>
       <SegmentedControlItem value="dark">
         <span className="inline-flex items-center gap-1.5">
           <Moon className="size-3.5" aria-hidden="true" />
-          Sombre
+          {tr("Sombre", "Dark")}
         </span>
       </SegmentedControlItem>
       <SegmentedControlItem value="system">
         <span className="inline-flex items-center gap-1.5">
           <Monitor className="size-3.5" aria-hidden="true" />
-          Système
+          {tr("Système", "System")}
         </span>
       </SegmentedControlItem>
     </SegmentedControl>

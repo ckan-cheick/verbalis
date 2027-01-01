@@ -10,13 +10,14 @@ import { Notice } from "@/components/display";
 import { Button } from "@/components/keyframery/button";
 import { Field, FieldLabel } from "@/components/keyframery/field";
 import { OTPInput, OTPInputGroup, OTPInputSeparator, OTPInputSlot } from "@/components/keyframery/otp-input";
+import { LanguageToggle, useI18n } from "@/components/i18n-provider";
 import { ThemeToggle } from "@/components/theme-provider";
 
 // Read directly from process.env so that a production build drops these accounts from the bundle.
 const DEMO_ACCOUNTS = (process.env.NEXT_PUBLIC_DEMO_MODE || "true") !== "true" ? [] : [
-  { username: "agent1", password: "AgentMVP!2026", role: "AGENT", label: "Agent vérificateur", secret: "JBSWY3DPEHPK3PXP" },
-  { username: "superviseur1", password: "SuperMVP!2026", role: "SUPERVISOR", label: "Superviseur (2e validation)", secret: "KRSXG5CTMVRXEZLU" },
-  { username: "admin1", password: "AdminMVP!2026", role: "ADMIN", label: "Administrateur", secret: "MFRGGZDFMZTWQ2LK" },
+  { username: "agent1", password: "AgentMVP!2026", role: "AGENT", labelFr: "Agent vérificateur", labelEn: "Review officer", secret: "JBSWY3DPEHPK3PXP" },
+  { username: "superviseur1", password: "SuperMVP!2026", role: "SUPERVISOR", labelFr: "Superviseur (2e validation)", labelEn: "Supervisor (2nd review)", secret: "KRSXG5CTMVRXEZLU" },
+  { username: "admin1", password: "AdminMVP!2026", role: "ADMIN", labelFr: "Administrateur", labelEn: "Administrator", secret: "MFRGGZDFMZTWQ2LK" },
 ];
 
 /** The button waits for the returned promise, so a form cannot be sent twice. */
@@ -27,6 +28,7 @@ const submit = (send: () => Promise<void>) => (event: { preventDefault: () => vo
 
 export default function LoginPage() {
   const router = useRouter();
+  const { tr } = useI18n();
   const [step, setStep] = useState<"credentials" | "totp">("credentials");
   const [username, setUsername] = useState(DEMO_ACCOUNTS[0]?.username ?? "");
   const [password, setPassword] = useState(DEMO_ACCOUNTS[0]?.password ?? "");
@@ -79,7 +81,7 @@ export default function LoginPage() {
       setPendingUser(resp.user);
       setStep("totp");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erreur de connexion au serveur API.");
+      setError(err instanceof ApiError ? err.message : tr("Erreur de connexion au serveur API.", "Could not connect to the API server."));
     }
   }
 
@@ -97,7 +99,7 @@ export default function LoginPage() {
       setAuthSession(resp.access, resp.refresh, resp.user);
       router.push("/");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Code 2FA invalide.");
+      setError(err instanceof ApiError ? err.message : tr("Code 2FA invalide.", "Invalid 2FA code."));
     }
   }
 
@@ -115,7 +117,7 @@ export default function LoginPage() {
         <aside className="relative hidden h-full min-h-0 overflow-hidden bg-slate-950 md:block">
           <img
             src="/images/auth-hero.jpg"
-            alt="Carrefour urbain à Bamako au crépuscule"
+            alt={tr("Carrefour urbain à Bamako au crépuscule", "Urban intersection in Bamako at dusk")}
             className="h-full w-full object-cover object-center"
           />
           <div
@@ -133,17 +135,21 @@ export default function LoginPage() {
             </div>
             <div className="max-w-md space-y-1.5">
               <p className="text-xl leading-snug font-semibold tracking-tight lg:text-2xl">
-                L&apos;IA signale, l&apos;agent décide.
+                {tr("L'IA signale, l'agent décide.", "AI flags, the officer decides.")}
               </p>
               <p className="text-sm leading-relaxed text-white/75">
-                Plateforme de surveillance routière assistée avec validation humaine obligatoire et traçabilité cryptographique.
+                {tr(
+                  "Plateforme de surveillance routière assistée avec validation humaine obligatoire et traçabilité cryptographique.",
+                  "AI-assisted road safety platform with mandatory human review and cryptographic audit trails."
+                )}
               </p>
             </div>
           </div>
         </aside>
 
         <main className="relative flex h-full min-h-0 flex-col items-center justify-center overflow-y-auto px-6 py-6 sm:px-10">
-          <div className="absolute top-4 right-4 z-10">
+          <div className="absolute top-4 right-4 z-10 flex items-center gap-1">
+            <LanguageToggle />
             <ThemeToggle />
           </div>
           <div className="w-full max-w-sm">
@@ -151,12 +157,15 @@ export default function LoginPage() {
               <FileSearch className="size-5" />
             </span>
             <h1 className="text-xl font-semibold tracking-tight">
-              {step === "credentials" ? "Verbalis" : "Code de vérification"}
+              {step === "credentials" ? "Verbalis" : tr("Code de vérification", "Verification code")}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {step === "credentials"
-                ? "Connectez-vous pour examiner les dossiers."
-                : `Saisissez le code à 6 chiffres de votre application pour ${pendingUser?.username}.`}
+                ? tr("Connectez-vous pour examiner les dossiers.", "Sign in to review cases.")
+                : tr(
+                    `Saisissez le code à 6 chiffres de votre application pour ${pendingUser?.username}.`,
+                    `Enter the 6-digit code from your authenticator app for ${pendingUser?.username}.`
+                  )}
             </p>
 
             {error ? (
@@ -167,25 +176,28 @@ export default function LoginPage() {
 
             {step === "credentials" ? (
               <form onSubmit={(event) => event.preventDefault()} className="mt-5 grid gap-3.5">
-                <TextField name="username" label="Identifiant" value={username} onChange={setUsername} autoComplete="username" spellCheck={false} required plain />
-                <TextField name="password" label="Mot de passe" type="password" value={password} onChange={setPassword} autoComplete="current-password" required plain />
-                <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" pendingAnnouncement="Vérification en cours" onClick={submit(handleLoginSubmit)}>
-                  Continuer
+                <TextField name="username" label={tr("Identifiant", "Username")} value={username} onChange={setUsername} autoComplete="username" spellCheck={false} required plain />
+                <TextField name="password" label={tr("Mot de passe", "Password")} type="password" value={password} onChange={setPassword} autoComplete="current-password" required plain />
+                <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" pendingAnnouncement={tr("Vérification en cours", "Verifying")} onClick={submit(handleLoginSubmit)}>
+                  {tr("Continuer", "Continue")}
                 </Button>
               </form>
             ) : (
               <form onSubmit={(event) => event.preventDefault()} className="mt-5 grid gap-4">
                 {qrUrl ? (
                   <div className="flex items-center gap-4 rounded-lg border p-3">
-                    <img src={qrUrl} alt="QR code à scanner" className="size-24 shrink-0" />
+                    <img src={qrUrl} alt={tr("QR code à scanner", "QR code to scan")} className="size-24 shrink-0" />
                     <p className="text-[13px] text-muted-foreground">
-                      Première connexion : scannez ce code avec Google Authenticator ou FreeOTP.
+                      {tr(
+                        "Première connexion : scannez ce code avec Google Authenticator ou FreeOTP.",
+                        "First sign-in: scan this QR code with Google Authenticator or FreeOTP."
+                      )}
                     </p>
                   </div>
                 ) : null}
 
                 <Field name="totp_code">
-                  <FieldLabel>Code à 6 chiffres</FieldLabel>
+                  <FieldLabel>{tr("Code à 6 chiffres", "6-digit code")}</FieldLabel>
                   <OTPInput maxLength={6} value={totpCode} onValueChange={setTotpCode} autoFocus required>
                     <OTPInputGroup>
                       <OTPInputSlot index={0} />
@@ -204,11 +216,14 @@ export default function LoginPage() {
                 {DEMO_MODE && liveHint ? (
                   <div className="flex items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2 text-[13px]">
                     <span>
-                      Code de démonstration <span className="font-semibold tabular-nums">{liveHint.code}</span>
-                      <span className="text-muted-foreground tabular-nums">, encore {liveHint.secondsRemaining} s</span>
+                      {tr("Code de démonstration", "Demo code")}{" "}
+                      <span className="font-semibold tabular-nums">{liveHint.code}</span>
+                      <span className="text-muted-foreground tabular-nums">
+                        {tr(`, encore ${liveHint.secondsRemaining} s`, `, ${liveHint.secondsRemaining}s left`)}
+                      </span>
                     </span>
                     <Button size="sm" onClick={() => setTotpCode(liveHint.code)}>
-                      Remplir
+                      {tr("Remplir", "Fill")}
                     </Button>
                   </div>
                 ) : null}
@@ -222,10 +237,10 @@ export default function LoginPage() {
                       setError("");
                     }}
                   >
-                    Retour
+                    {tr("Retour", "Back")}
                   </Button>
-                  <Button type="submit" variant="primary" size="lg" className="flex-1" disabled={totpCode.length !== 6} pendingAnnouncement="Vérification en cours" onClick={submit(handleTotpSubmit)}>
-                    Se connecter
+                  <Button type="submit" variant="primary" size="lg" className="flex-1" disabled={totpCode.length !== 6} pendingAnnouncement={tr("Vérification en cours", "Verifying")} onClick={submit(handleTotpSubmit)}>
+                    {tr("Se connecter", "Sign in")}
                   </Button>
                 </div>
               </form>
@@ -233,7 +248,7 @@ export default function LoginPage() {
 
             {DEMO_MODE && step === "credentials" ? (
               <section className="mt-6 border-t pt-4">
-                <h2 className="mb-2 text-[13px] font-medium">Comptes de démonstration</h2>
+                <h2 className="mb-2 text-[13px] font-medium">{tr("Comptes de démonstration", "Demo accounts")}</h2>
                 <ul className="divide-y rounded-lg border text-[13px]">
                   {DEMO_ACCOUNTS.map((account) => (
                     <li key={account.username}>
@@ -243,7 +258,7 @@ export default function LoginPage() {
                         className="flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                       >
                         <span className="font-medium">{account.username}</span>
-                        <span className="text-muted-foreground">{account.label}</span>
+                        <span className="text-muted-foreground">{tr(account.labelFr, account.labelEn)}</span>
                       </button>
                     </li>
                   ))}
@@ -252,7 +267,10 @@ export default function LoginPage() {
             ) : null}
 
             <p className="mt-5 text-xs text-muted-foreground">
-              Version d&apos;essai, données fictives uniquement. L&apos;IA signale, l&apos;agent décide : aucune sanction automatique.
+              {tr(
+                "Version d'essai, données fictives uniquement. L'IA signale, l'agent décide : aucune sanction automatique.",
+                "Demo version, fictional data only. AI flags, the officer decides: no automated penalties."
+              )}
             </p>
           </div>
         </main>

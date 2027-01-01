@@ -19,8 +19,10 @@ import {
   DialogTitle,
 } from "@/components/keyframery/dialog";
 import { toast } from "@/components/keyframery/toast";
-import { actionLabel, ROLE_OPTIONS, useRoles } from "@/lib/admin";
+import { useI18n } from "@/components/i18n-provider";
+import { actionLabel, getRoleOptions, useRoles } from "@/lib/admin";
 import { apiFetch, AuditLogItem, downloadAuthenticatedFile } from "@/lib/api";
+import { intlLocale, translateRole } from "@/lib/i18n";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 interface ChainCheck {
@@ -31,11 +33,11 @@ interface ChainCheck {
   reason: string;
 }
 
-const roleLabel = (role: string) => ROLE_OPTIONS.find((option) => option.value === role)?.label ?? role;
 const refused = (action: string) => /FAILED|BLOCKED/.test(action);
 const Hash = ({ children }: { children: string }) => <span className="font-mono text-xs break-all">{children}</span>;
 
 export default function AuditPage() {
+  const { locale, tr } = useI18n();
   const [action, setAction] = useState(ALL);
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search.trim());
@@ -43,8 +45,13 @@ export default function AuditPage() {
   const [exporting, setExporting] = useState(false);
   const details = useDialogTarget<AuditLogItem>();
   const rolesQuery = useRoles();
-  const dynamicRoleLabel = (code: string) =>
-    rolesQuery.data?.find((r) => r.code === code)?.name ?? roleLabel(code);
+  const roleOptions = getRoleOptions(locale);
+  const dynamicRoleLabel = (code: string) => {
+    const roleName = rolesQuery.data?.find((r) => r.code === code)?.name;
+    const fallback =
+      roleName ?? roleOptions.find((option) => option.value === code)?.label ?? (code === "SYSTEM" ? tr("Système", "System") : code);
+    return translateRole(code, fallback, locale);
+  };
 
   const logs = useQuery<{ count: number; actions: string[]; results: AuditLogItem[] }, Error>({
     queryKey: ["audit-logs", action, query],
@@ -62,7 +69,9 @@ export default function AuditPage() {
     try {
       setChain(await apiFetch<ChainCheck>("/audit/verify/"));
     } catch (error) {
-      toast.error("Vérification impossible", { description: error instanceof Error ? error.message : undefined });
+      toast.error(tr("Vérification impossible", "Verification failed"), {
+        description: error instanceof Error ? error.message : undefined,
+      });
     }
   }
 
@@ -73,9 +82,11 @@ export default function AuditPage() {
       if (action !== ALL) params.set("action", action);
       if (query) params.set("q", query);
       await downloadAuthenticatedFile(`/audit/export/csv/?${params.toString()}`, "verbalis-audit.csv");
-      toast.success("Export CSV du journal téléchargé");
+      toast.success(tr("Export CSV du journal téléchargé", "Audit log CSV downloaded"));
     } catch (error) {
-      toast.error("Export CSV impossible", { description: error instanceof Error ? error.message : undefined });
+      toast.error(tr("Export CSV impossible", "CSV export failed"), {
+        description: error instanceof Error ? error.message : undefined,
+      });
     } finally {
       setExporting(false);
     }
@@ -84,31 +95,31 @@ export default function AuditPage() {
   const columns: Column<AuditLogItem>[] = [
     {
       key: "sequence",
-      header: "N°",
+      header: tr("N°", "#"),
       sort: (entry) => entry.sequence_number,
       className: "text-muted-foreground tabular-nums",
       cell: (entry) => entry.sequence_number,
     },
     {
       key: "date",
-      header: "Date",
+      header: tr("Date", "Date"),
       sort: (entry) => entry.timestamp,
       className: "whitespace-nowrap tabular-nums",
-      cell: (entry) => formatDate(entry.timestamp),
+      cell: (entry) => formatDate(entry.timestamp, locale),
     },
     {
       key: "action",
-      header: "Action",
-      sort: (entry) => actionLabel(entry.action),
+      header: tr("Action", "Action"),
+      sort: (entry) => actionLabel(entry.action, locale),
       cell: (entry) => (
         <div className={refused(entry.action) ? "text-destructive" : undefined}>
-          <RowTitle title={actionLabel(entry.action)} onClick={() => details.show(entry)} />
+          <RowTitle title={actionLabel(entry.action, locale)} onClick={() => details.show(entry)} />
         </div>
       ),
     },
     {
       key: "actor",
-      header: "Par",
+      header: tr("Par", "By"),
       sort: (entry) => entry.actor_username,
       className: "whitespace-nowrap",
       cell: (entry) => (
@@ -120,7 +131,7 @@ export default function AuditPage() {
     },
     {
       key: "reason",
-      header: "Détail",
+      header: tr("Détail", "Details"),
       cell: (entry) => <span className="line-clamp-2 min-w-0 max-w-md">{entry.reason || "—"}</span>,
     },
   ];
@@ -129,14 +140,20 @@ export default function AuditPage() {
 
   return (
     <>
-      <PageHeader title="Journal d'audit" description="Tout ce qui est consulté, décidé ou modifié. Aucune ligne ne peut être changée ni effacée.">
+      <PageHeader
+        title={tr("Journal d'audit", "Audit log")}
+        description={tr(
+          "Tout ce qui est consulté, décidé ou modifié. Aucune ligne ne peut être changée ni effacée.",
+          "Everything viewed, decided, or modified. No entry can be altered or deleted."
+        )}
+      >
         <Button disabled={exporting} onClick={() => void exportCsv()}>
           <Download />
-          {exporting ? "Export…" : "Exporter CSV"}
+          {exporting ? tr("Export…", "Exporting…") : tr("Exporter CSV", "Export CSV")}
         </Button>
         <Button onClick={verify}>
           <ShieldCheck />
-          Vérifier le journal
+          {tr("Vérifier le journal", "Verify audit log")}
         </Button>
       </PageHeader>
 
@@ -144,8 +161,14 @@ export default function AuditPage() {
         <Notice tone={chain.valid ? "ok" : "danger"} className="mb-5">
           <p className="font-medium">
             {chain.valid
-              ? `Journal intact : ${chain.total_entries} lignes vérifiées.`
-              : `Journal altéré à la ligne ${chain.broken_at_sequence}.`}
+              ? tr(
+                  `Journal intact : ${chain.total_entries.toLocaleString(intlLocale(locale))} lignes vérifiées.`,
+                  `Audit log intact: ${chain.total_entries.toLocaleString(intlLocale(locale))} entries verified.`
+                )
+              : tr(
+                  `Journal altéré à la ligne ${chain.broken_at_sequence}.`,
+                  `Audit log tampered at entry #${chain.broken_at_sequence}.`
+                )}
           </p>
           <p>{chain.reason}</p>
         </Notice>
@@ -158,51 +181,62 @@ export default function AuditPage() {
         onRetry={() => void logs.refetch()}
         columns={columns}
         rowKey={(row) => row.id}
-        rowLabel={(row) => actionLabel(row.action)}
+        rowLabel={(row) => actionLabel(row.action, locale)}
         searchText={() => ""}
         search={{ value: search, onChange: setSearch }}
-        searchPlaceholder="Rechercher un compte, un motif…"
-        noun={["ligne", "lignes"]}
+        searchPlaceholder={tr("Rechercher un compte, un motif…", "Search an account, a reason…")}
+        noun={[tr("ligne", "entry"), tr("lignes", "entries")]}
         filtered={action !== ALL}
         onResetFilters={() => setAction(ALL)}
         filters={
           <FilterSelect
-            label="Action"
-            allLabel="Toutes les actions"
+            label={tr("Action", "Action")}
+            allLabel={tr("Toutes les actions", "All actions")}
             value={action}
             onChange={setAction}
             options={(logs.data?.actions ?? [])
-              .map((value) => ({ value, label: actionLabel(value) }))
-              .sort((a, b) => a.label.localeCompare(b.label, "fr"))}
+              .map((value) => ({ value, label: actionLabel(value, locale) }))
+              .sort((a, b) => a.label.localeCompare(b.label, intlLocale(locale)))}
           />
         }
-        emptyTitle="Journal vide"
-        emptyDescription="Les actions apparaîtront ici."
+        emptyTitle={tr("Journal vide", "Empty audit log")}
+        emptyDescription={tr("Les actions apparaîtront ici.", "Actions will appear here.")}
       />
 
       <Dialog open={details.target.open} onOpenChange={details.setOpen}>
         <DialogBackdrop />
         <DialogContent style={{ "--dialog-width": "600px" } as React.CSSProperties}>
           <DialogHeader>
-            <DialogTitle>{entry ? actionLabel(entry.action) : "Ligne du journal"}</DialogTitle>
-            <DialogDescription>Ligne {entry?.sequence_number} du journal</DialogDescription>
+            <DialogTitle>{entry ? actionLabel(entry.action, locale) : tr("Ligne du journal", "Audit log entry")}</DialogTitle>
+            <DialogDescription>
+              {tr(`Ligne ${entry?.sequence_number} du journal`, `Audit log entry #${entry?.sequence_number}`)}
+            </DialogDescription>
           </DialogHeader>
           {entry ? (
             <DetailList
               className="mt-4"
               items={[
-                { label: "Date et heure", value: formatDateTime(entry.timestamp) },
-                { label: "Par", value: `${entry.actor_username}, ${dynamicRoleLabel(entry.actor_role)}` },
-                { label: "Détail", value: entry.reason || "—" },
-                { label: "Élément concerné", value: entry.target_id ? <>{entry.target_type} <Hash>{entry.target_id}</Hash></> : "—" },
-                { label: "Adresse IP", value: entry.ip_address || "—" },
-                { label: "Code de l'action", value: <Hash>{entry.action}</Hash> },
-                { label: "Empreinte précédente", value: <Hash>{entry.prev_hash}</Hash> },
-                { label: "Empreinte", value: <Hash>{entry.entry_hash}</Hash> },
+                { label: tr("Date et heure", "Date and time"), value: formatDateTime(entry.timestamp, locale) },
+                { label: tr("Par", "By"), value: `${entry.actor_username}, ${dynamicRoleLabel(entry.actor_role)}` },
+                { label: tr("Détail", "Details"), value: entry.reason || "—" },
+                {
+                  label: tr("Élément concerné", "Target"),
+                  value: entry.target_id ? (
+                    <>
+                      {entry.target_type} <Hash>{entry.target_id}</Hash>
+                    </>
+                  ) : (
+                    "—"
+                  ),
+                },
+                { label: tr("Adresse IP", "IP address"), value: entry.ip_address || "—" },
+                { label: tr("Code de l'action", "Action code"), value: <Hash>{entry.action}</Hash> },
+                { label: tr("Empreinte précédente", "Previous hash"), value: <Hash>{entry.prev_hash}</Hash> },
+                { label: tr("Empreinte", "Hash"), value: <Hash>{entry.entry_hash}</Hash> },
               ]}
             />
           ) : null}
-          <DialogClose variant="icon" aria-label="Fermer" />
+          <DialogClose variant="icon" aria-label={tr("Fermer", "Close")} />
         </DialogContent>
       </Dialog>
     </>

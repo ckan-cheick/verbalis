@@ -16,6 +16,7 @@ import {
   VehicleDocType,
   VehicleDocument,
 } from "@/lib/api";
+import type { Locale } from "@/lib/i18n";
 
 export interface VehicleDocumentPayload {
   doc_type: VehicleDocType;
@@ -94,6 +95,15 @@ export const ROLE_OPTIONS = [
   { value: "ADMIN", label: "Administrateur" },
 ];
 
+export const getRoleOptions = (locale: Locale) =>
+  locale === "en"
+    ? [
+        { value: "AGENT", label: "Review officer" },
+        { value: "SUPERVISOR", label: "Supervisor" },
+        { value: "ADMIN", label: "Administrator" },
+      ]
+    : ROLE_OPTIONS;
+
 export const SITE_TYPE_OPTIONS = [
   { value: "CARREFOUR_FEUX", label: "Carrefour à feux" },
   { value: "ROND_POINT", label: "Rond-point" },
@@ -103,6 +113,18 @@ export const SITE_TYPE_OPTIONS = [
   { value: "ZONE_SENSIBLE", label: "Zone sensible (école/hôpital)" },
 ];
 
+export const getSiteTypeOptions = (locale: Locale) =>
+  locale === "en"
+    ? [
+        { value: "CARREFOUR_FEUX", label: "Signalized intersection" },
+        { value: "ROND_POINT", label: "Roundabout" },
+        { value: "PONT", label: "Bridge / Overpass" },
+        { value: "AXE_ROUTIER", label: "Road corridor" },
+        { value: "PEAGE", label: "Toll booth" },
+        { value: "ZONE_SENSIBLE", label: "Sensitive zone (school/hospital)" },
+      ]
+    : SITE_TYPE_OPTIONS;
+
 export const CAMERA_ROLE_OPTIONS = [
   { value: "OVERVIEW_INTERSECTION", label: "Vue d'ensemble carrefour" },
   { value: "REAR_PLATE", label: "Lecture plaque arrière / Moto" },
@@ -110,10 +132,28 @@ export const CAMERA_ROLE_OPTIONS = [
   { value: "RADAR_COUPLED", label: "Couplée radar vitesse" },
 ];
 
+export const getCameraRoleOptions = (locale: Locale) =>
+  locale === "en"
+    ? [
+        { value: "OVERVIEW_INTERSECTION", label: "Intersection overview" },
+        { value: "REAR_PLATE", label: "Rear plate / Motorcycle" },
+        { value: "FRONT_WINDSHIELD", label: "Front windshield (seatbelt / phone)" },
+        { value: "RADAR_COUPLED", label: "Speed-radar coupled" },
+      ]
+    : CAMERA_ROLE_OPTIONS;
+
 export const STATE_OPTIONS = [
   { value: "active", label: "Actifs" },
   { value: "inactive", label: "Inactifs" },
 ];
+
+export const getStateOptions = (locale: Locale) =>
+  locale === "en"
+    ? [
+        { value: "active", label: "Active" },
+        { value: "inactive", label: "Inactive" },
+      ]
+    : STATE_OPTIONS;
 
 export const DOC_TYPE_OPTIONS: { value: VehicleDocType; label: string; shortLabel: string }[] = [
   { value: "INSURANCE", label: "Assurance RC (CIMA)", shortLabel: "Assurance" },
@@ -121,6 +161,16 @@ export const DOC_TYPE_OPTIONS: { value: VehicleDocType; label: string; shortLabe
   { value: "VIGNETTE", label: "Vignette fiscale", shortLabel: "Vignette" },
   { value: "REGISTRATION_CARD", label: "Carte grise", shortLabel: "Carte grise" },
 ];
+
+export const getDocTypeOptions = (locale: Locale): { value: VehicleDocType; label: string; shortLabel: string }[] =>
+  locale === "en"
+    ? [
+        { value: "INSURANCE", label: "Third-party insurance (CIMA)", shortLabel: "Insurance" },
+        { value: "TECHNICAL_INSPECTION", label: "Technical inspection", shortLabel: "Inspection" },
+        { value: "VIGNETTE", label: "Road tax vignette", shortLabel: "Vignette" },
+        { value: "REGISTRATION_CARD", label: "Vehicle registration card", shortLabel: "Registration" },
+      ]
+    : DOC_TYPE_OPTIONS;
 
 export const DOC_ADMIN_STATUS_OPTIONS: { value: VehicleDocAdminStatus; label: string }[] = [
   { value: "ACTIVE", label: "Actif" },
@@ -131,6 +181,18 @@ export const DOC_ADMIN_STATUS_OPTIONS: { value: VehicleDocAdminStatus; label: st
   { value: "NOT_APPLICABLE", label: "Non applicable" },
 ];
 
+export const getDocAdminStatusOptions = (locale: Locale): { value: VehicleDocAdminStatus; label: string }[] =>
+  locale === "en"
+    ? [
+        { value: "ACTIVE", label: "Active" },
+        { value: "PROVISIONAL", label: "Provisional (WW)" },
+        { value: "OPPOSITION", label: "Lien / Hold" },
+        { value: "STOLEN", label: "Reported stolen" },
+        { value: "SUSPENDED", label: "Suspended" },
+        { value: "NOT_APPLICABLE", label: "Not applicable" },
+      ]
+    : DOC_ADMIN_STATUS_OPTIONS;
+
 export const COMPLIANCE_FILTER_OPTIONS = [
   { value: "COMPLIANT", label: "En règle" },
   { value: "WARNING", label: "À surveiller" },
@@ -138,7 +200,17 @@ export const COMPLIANCE_FILTER_OPTIONS = [
   { value: "ALERT", label: "Alerte" },
 ];
 
-const ACTION_LABELS: Record<string, string> = {
+export const getComplianceFilterOptions = (locale: Locale) =>
+  locale === "en"
+    ? [
+        { value: "COMPLIANT", label: "Compliant" },
+        { value: "WARNING", label: "Needs attention" },
+        { value: "NON_COMPLIANT", label: "Expired" },
+        { value: "ALERT", label: "Alert" },
+      ]
+    : COMPLIANCE_FILTER_OPTIONS;
+
+const ACTION_LABELS_FR: Record<string, string> = {
   USER_CREATED: "Compte créé",
   USER_UPDATED: "Compte modifié",
   USER_ACTIVATED: "Compte réactivé",
@@ -199,8 +271,70 @@ const ACTION_LABELS: Record<string, string> = {
   LOGOUT: "Déconnexion",
 };
 
-export function actionLabel(action: string): string {
-  if (ACTION_LABELS[action]) return ACTION_LABELS[action];
+const ACTION_LABELS_EN: Record<string, string> = {
+  USER_CREATED: "Account created",
+  USER_UPDATED: "Account updated",
+  USER_ACTIVATED: "Account reactivated",
+  USER_DEACTIVATED: "Account deactivated",
+  USER_PASSWORD_RESET: "Password reset",
+  USER_PASSWORD_CHANGED: "Password changed",
+  USER_PASSWORD_CHANGE_FAILED: "Password change refused",
+  USER_2FA_RESET: "2FA reset",
+  ROLE_CREATED: "Role created",
+  ROLE_UPDATED: "Role updated",
+  ROLE_DELETED: "Role deleted",
+  SITE_CREATED: "Site created",
+  SITE_UPDATED: "Site updated",
+  SITE_DELETED: "Site deleted",
+  CAMERA_CREATED: "Camera created",
+  CAMERA_UPDATED: "Camera updated",
+  CAMERA_DELETED: "Camera deleted",
+  INFRACTION_TYPE_CREATED: "Violation type created",
+  INFRACTION_TYPE_UPDATED: "Violation type updated",
+  INFRACTION_TYPE_DELETED: "Violation type deleted",
+  VEHICLE_CREATED: "Vehicle created",
+  VEHICLE_UPDATED: "Vehicle updated",
+  VEHICLE_DELETED: "Vehicle deleted",
+  VEHICLE_DOC_CREATED: "Vehicle document added",
+  VEHICLE_DOC_UPDATED: "Vehicle document updated",
+  VEHICLE_DOC_DELETED: "Vehicle document deleted",
+  DOSSIER_CREATED: "Case created",
+  DOSSIER_VIEWED: "Case viewed",
+  DOSSIER_VALIDATED: "Case validated",
+  DOSSIER_REJECTED: "Case rejected",
+  DOSSIER_ESCALATED: "Second review requested",
+  CITATION_ISSUED: "Citation notice issued",
+  CITATION_SENT: "Citation sent to owner",
+  CITATION_SEND_FAILED: "Citation delivery failed",
+  RETENTION_PURGE: "Expired evidence purged",
+  SYSTEM_INITIALIZED: "System initialized",
+  PLATE_CORRECTED: "Plate corrected",
+  SUPERVISION_REVIEWED: "Case supervised",
+  INTEGRITY_VERIFIED: "Evidence verified",
+  VIDEO_JOB_SUBMITTED: "Video submitted for analysis",
+  VIDEO_JOB_COMPLETED: "Video analysis completed",
+  VIDEO_JOB_REQUEUED: "Video analysis requeued",
+  VIDEO_JOB_ABANDONED: "Video analysis abandoned",
+  EVALUATION_RECORDED: "Evaluation recorded",
+  SUPERVISION_4EYES_BLOCKED: "Self-supervision blocked",
+  LOGIN_2FA_VERIFIED: "Signed in",
+  LOGIN_2FA_FAILED: "2FA code rejected",
+  LOGIN_PASSWORD_OK: "Password accepted",
+  LOGIN_FAILED: "Sign-in failed",
+  LOGIN_LOCKED_BLOCKED: "Sign-in blocked (account locked)",
+  ACCOUNT_LOCKED: "Account auto-locked",
+  ACCOUNT_UNLOCKED: "Account unlocked",
+  SESSION_REVOKED: "Session revoked",
+  DOSSIER_EXPORTED_PDF: "Case PDF exported",
+  DOSSIERS_EXPORTED_CSV: "Cases CSV exported",
+  AUDIT_EXPORTED_CSV: "Audit log CSV exported",
+  VEHICLES_EXPORTED_CSV: "Fictional vehicles CSV exported",
+  LOGOUT: "Signed out",
+};
+
+export function actionLabel(action: string, locale: Locale = "fr"): string {
+  const dict = locale === "en" ? ACTION_LABELS_EN : ACTION_LABELS_FR;
+  if (dict[action]) return dict[action];
   const text = action.replaceAll("_", " ").toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

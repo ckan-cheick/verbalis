@@ -8,8 +8,10 @@ import { Status } from "@/components/admin/status";
 import { Notice } from "@/components/display";
 import { Button } from "@/components/keyframery/button";
 import { toast } from "@/components/keyframery/toast";
+import { useI18n } from "@/components/i18n-provider";
 import { send } from "@/lib/admin";
 import { CameraInfo, getStoredUser, hasAnyPermission } from "@/lib/api";
+import { translateStreamStatus } from "@/lib/i18n";
 
 const DEMO_LOOP_URL = "loop://01_bamako_sans_casque_nominal.mp4";
 
@@ -37,6 +39,7 @@ export function LiveCameraPanel({
   onSelectCamera: (cameraId: string) => void;
   onRefresh: () => void;
 }) {
+  const { locale, tr } = useI18n();
   const user = getStoredUser();
   const isAdmin = hasAnyPermission(user, ["cameras:stream", "cameras:manage"]);
 
@@ -111,8 +114,11 @@ export function LiveCameraPanel({
     if (!activeCamera) return;
     const targetUrl = (overrideUrl ?? streamUrl).trim();
     if (enable && !targetUrl) {
-      toast.error("Adresse du flux manquante", {
-        description: "Saisissez l'URL IP Webcam / DroidCam / RTSP ou cliquez sur « Flux démo en boucle ».",
+      toast.error(tr("Adresse du flux manquante", "Missing stream URL"), {
+        description: tr(
+          "Saisissez l'URL IP Webcam / DroidCam / RTSP ou cliquez sur « Flux démo en boucle ».",
+          'Enter an IP Webcam / DroidCam / RTSP URL or click "Looping demo stream".'
+        ),
       });
       return;
     }
@@ -125,15 +131,15 @@ export function LiveCameraPanel({
       if (overrideUrl !== undefined) {
         setStreamUrl(overrideUrl);
       }
-      toast.success(enable ? "Flux direct activé" : "Flux direct arrêté", {
+      toast.success(enable ? tr("Flux direct activé", "Live stream enabled") : tr("Flux direct arrêté", "Live stream stopped"), {
         description: enable
-          ? `${activeCamera.code} — connexion du worker IA en cours.`
-          : `${activeCamera.code} — surveillance directe mise en pause.`,
+          ? tr(`${activeCamera.code} — connexion du worker IA en cours.`, `${activeCamera.code} — AI worker connecting.`)
+          : tr(`${activeCamera.code} — surveillance directe mise en pause.`, `${activeCamera.code} — live monitoring paused.`),
       });
       onRefresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Impossible de mettre à jour le flux.";
-      toast.error("Action refusée", { description: msg });
+      const msg = err instanceof Error ? err.message : tr("Impossible de mettre à jour le flux.", "Unable to update the stream.");
+      toast.error(tr("Action refusée", "Action failed"), { description: msg });
     } finally {
       setBusy(false);
     }
@@ -145,7 +151,14 @@ export function LiveCameraPanel({
   }));
 
   if (!activeCamera) {
-    return <Notice>Aucune caméra enregistrée. Ajoutez d&apos;abord une caméra depuis Administration.</Notice>;
+    return (
+      <Notice>
+        {tr(
+          "Aucune caméra enregistrée. Ajoutez d'abord une caméra depuis Administration.",
+          "No cameras registered. Add a camera from Administration first."
+        )}
+      </Notice>
+    );
   }
 
   const liveStatus = activeCamera.stream_status ?? "IDLE";
@@ -164,9 +177,9 @@ export function LiveCameraPanel({
           </div>
           <div className="flex items-center gap-3 text-slate-200">
             <Status tone={statusTone(liveStatus)}>
-              {activeCamera.stream_status_display || liveStatus}
+              {translateStreamStatus(liveStatus, activeCamera.stream_status_display || liveStatus, locale)}
               {liveStatus === "ONLINE" && activeCamera.live_fps > 0
-                ? ` · ${activeCamera.live_fps.toFixed(1)} ips`
+                ? ` · ${activeCamera.live_fps.toFixed(1)} ${tr("ips", "fps")}`
                 : ""}
             </Status>
           </div>
@@ -176,7 +189,7 @@ export function LiveCameraPanel({
           {frameSrc ? (
             <img
               src={frameSrc}
-              alt={`Flux en direct ${activeCamera.code}`}
+              alt={tr(`Flux en direct ${activeCamera.code}`, `Live stream ${activeCamera.code}`)}
               className="h-full w-full object-contain"
             />
           ) : (
@@ -185,14 +198,17 @@ export function LiveCameraPanel({
               <p className="font-medium text-slate-200">
                 {isEnabled
                   ? liveStatus === "ERROR"
-                    ? "Impossible de joindre le flux vidéo"
-                    : "Connexion au flux et chargement des détections IA…"
-                  : "Aucun flux en direct actif pour cette caméra"}
+                    ? tr("Impossible de joindre le flux vidéo", "Unable to reach the video stream")
+                    : tr("Connexion au flux et chargement des détections IA…", "Connecting to stream and loading AI detections…")
+                  : tr("Aucun flux en direct actif pour cette caméra", "No active live stream for this camera")}
               </p>
               <p className="text-xs text-slate-400">
                 {isEnabled && activeCamera.last_stream_error
                   ? activeCamera.last_stream_error
-                  : "Connectez un téléphone (Wi-Fi) ou lancez le flux démo en boucle pour voir les détections YOLOX, casque et plaque en temps réel."}
+                  : tr(
+                      "Connectez un téléphone (Wi-Fi) ou lancez le flux démo en boucle pour voir les détections YOLOX, casque et plaque en temps réel.",
+                      "Connect a phone (Wi-Fi) or launch the looping demo stream to watch YOLOX, helmet, and license plate detections in real time."
+                    )}
               </p>
             </div>
           )}
@@ -200,11 +216,12 @@ export function LiveCameraPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/90 px-4 py-2 text-xs text-slate-300">
           <span>
-            {frameCount > 0 ? `Images reçues : ${frameCount} · ` : ""}
-            Dossiers créés en direct : <strong className="text-white">{activeCamera.live_dossiers_count ?? 0}</strong>
+            {frameCount > 0 ? tr(`Images reçues : ${frameCount} · `, `Frames received: ${frameCount} · `) : ""}
+            {tr("Dossiers créés en direct :", "Cases created live:")}{" "}
+            <strong className="text-white">{activeCamera.live_dossiers_count ?? 0}</strong>
           </span>
           <Link href="/" className="font-medium text-emerald-400 hover:underline">
-            Voir la file « À examiner » →
+            {tr("Voir la file « À examiner » →", 'Open "To review" queue →')}
           </Link>
         </div>
       </div>
@@ -214,7 +231,7 @@ export function LiveCameraPanel({
         <div className="space-y-3 rounded-lg border p-4">
           <SelectField
             name="live_camera"
-            label="Caméra à superviser"
+            label={tr("Caméra à superviser", "Camera to monitor")}
             value={String(activeCamera.id)}
             onChange={onSelectCamera}
             options={cameraOptions}
@@ -224,12 +241,12 @@ export function LiveCameraPanel({
             <>
               <TextField
                 name="live_stream_url"
-                label="Adresse du flux (téléphone / RTSP / démo)"
+                label={tr("Adresse du flux (téléphone / RTSP / démo)", "Stream URL (phone / RTSP / demo)")}
                 placeholder="http://192.168.1.25:8080/video"
                 spellCheck={false}
                 value={streamUrl}
                 onChange={setStreamUrl}
-                hint="Schémas autorisés : rtsp://, http://, https:// ou loop://."
+                hint={tr("Schémas autorisés : rtsp://, http://, https:// ou loop://.", "Allowed schemes: rtsp://, http://, https://, or loop://.")}
               />
 
               <div className="flex flex-wrap gap-2">
@@ -241,7 +258,7 @@ export function LiveCameraPanel({
                     className="flex-1"
                   >
                     <Square />
-                    Arrêter le direct
+                    {tr("Arrêter le direct", "Stop live stream")}
                   </Button>
                 ) : (
                   <Button
@@ -251,7 +268,7 @@ export function LiveCameraPanel({
                     className="flex-1"
                   >
                     <Play />
-                    Démarrer le direct IA
+                    {tr("Démarrer le direct IA", "Start AI live stream")}
                   </Button>
                 )}
               </div>
@@ -263,11 +280,16 @@ export function LiveCameraPanel({
                 onClick={() => void setStreamUrl(DEMO_LOOP_URL)}
                 className="w-full"
               >
-                Flux démo en boucle
+                {tr("Flux démo en boucle", "Looping demo stream")}
               </Button>
             </>
           ) : (
-            <Notice>Seul un administrateur peut modifier l&apos;adresse du flux ou démarrer l&apos;analyse en direct.</Notice>
+            <Notice>
+              {tr(
+                "Seul un administrateur peut modifier l'adresse du flux ou démarrer l'analyse en direct.",
+                "Only an administrator can change the stream URL or start live analysis."
+              )}
+            </Notice>
           )}
         </div>
 
@@ -275,26 +297,36 @@ export function LiveCameraPanel({
         <div className="space-y-2.5 rounded-lg border bg-muted/30 p-4 text-xs">
           <div className="flex items-center gap-2 font-semibold text-foreground">
             <Smartphone className="size-4 text-emerald-700 dark:text-emerald-400" />
-            Tester avec un téléphone (même Wi-Fi)
+            {tr("Tester avec un téléphone (même Wi-Fi)", "Test with a phone (same Wi-Fi)")}
           </div>
           <ol className="list-decimal space-y-1.5 pl-4 text-muted-foreground">
             <li>
-              <strong className="text-foreground">Android — IP Webcam (gratuit)</strong> : lancez le serveur puis saisissez{" "}
-              <code className="rounded bg-muted px-1 text-[11px] text-foreground">http://IP:8080/video</code> (ou{" "}
+              <strong className="text-foreground">
+                {tr("Android — IP Webcam (gratuit)", "Android — IP Webcam (free)")}
+              </strong>
+              {tr(" : lancez le serveur puis saisissez ", ": start the server, then enter ")}
+              <code className="rounded bg-muted px-1 text-[11px] text-foreground">http://IP:8080/video</code>
+              {tr(" (ou ", " (or ")}
               <code className="rounded bg-muted px-1 text-[11px] text-foreground">/shot.jpg</code>).
             </li>
             <li>
-              <strong className="text-foreground">Android — DroidCam</strong> :{" "}
+              <strong className="text-foreground">Android — DroidCam</strong>
+              {tr(" : ", ": ")}
               <code className="rounded bg-muted px-1 text-[11px] text-foreground">http://IP:4747/video</code>.
             </li>
             <li>
-              <strong className="text-foreground">iPhone — IP Camera Lite</strong> :{" "}
-              <code className="rounded bg-muted px-1 text-[11px] text-foreground">http://IP:8081/video</code> ou{" "}
+              <strong className="text-foreground">iPhone — IP Camera Lite</strong>
+              {tr(" : ", ": ")}
+              <code className="rounded bg-muted px-1 text-[11px] text-foreground">http://IP:8081/video</code>
+              {tr(" ou ", " or ")}
               <code className="rounded bg-muted px-1 text-[11px] text-foreground">rtsp://…</code>.
             </li>
           </ol>
           <p className="text-[11px] text-muted-foreground">
-            Anti-spam : un dossier WORM est émis au maximum toutes les 25 s par caméra lorsqu&apos;une moto sans casque est détectée sur au moins 2 images.
+            {tr(
+              "Anti-spam : un dossier WORM est émis au maximum toutes les 25 s par caméra lorsqu'une moto sans casque est détectée sur au moins 2 images.",
+              "Anti-spam: at most one WORM case is created every 25s per camera when a motorcycle without a helmet is detected across at least 2 frames."
+            )}
           </p>
         </div>
       </div>

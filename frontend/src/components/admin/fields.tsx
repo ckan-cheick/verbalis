@@ -6,6 +6,7 @@ import { Input } from "@/components/keyframery/input";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/keyframery/select";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@/components/keyframery/slider";
 import { Textarea } from "@/components/keyframery/textarea";
+import { useI18n } from "@/components/i18n-provider";
 import { cn } from "@/lib/utils";
 
 export interface Option {
@@ -39,6 +40,7 @@ export function TextField({
   >) {
   // A value filled in by the page (a generated password, a point picked on the map) sends no
   // input event, so the browser's own error would stay: start the field afresh instead.
+  const { tr } = useI18n();
   const [typed, setTyped] = useState(value);
   const [fill, setFill] = useState(0);
   if (value !== typed) {
@@ -50,7 +52,7 @@ export function TextField({
     <Field key={fill} name={name} invalid={error ? true : undefined} className={className}>
       <FieldLabel>
         {label}
-        {input.required && !plain ? <span className="text-muted-foreground"> (obligatoire)</span> : null}
+        {input.required && !plain ? <span className="text-muted-foreground"> {tr("(obligatoire)", "(required)")}</span> : null}
       </FieldLabel>
       <Input
         {...input}
@@ -75,7 +77,7 @@ export function SelectField({
   value,
   onChange,
   options,
-  placeholder = "Choisir",
+  placeholder,
   required,
   disabled,
 }: FieldFrame & {
@@ -86,11 +88,13 @@ export function SelectField({
   required?: boolean;
   disabled?: boolean;
 }) {
+  const { tr } = useI18n();
+  const resolvedPlaceholder = placeholder ?? tr("Choisir", "Select");
   return (
     <Field name={name} invalid={error ? true : undefined} className={className}>
       <FieldLabel>
         {label}
-        {required ? <span className="text-muted-foreground"> (obligatoire)</span> : null}
+        {required ? <span className="text-muted-foreground"> {tr("(obligatoire)", "(required)")}</span> : null}
       </FieldLabel>
       <Select
         items={options}
@@ -100,7 +104,7 @@ export function SelectField({
         disabled={disabled}
       >
         <SelectTrigger>
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={resolvedPlaceholder} />
         </SelectTrigger>
         <SelectContent />
       </Select>

@@ -8,6 +8,8 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Input, InputClear, InputGroup } from "@/components/keyframery/input";
 import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuTrigger } from "@/components/keyframery/menu";
 import { Skeleton } from "@/components/keyframery/skeleton";
+import { useI18n } from "@/components/i18n-provider";
+import { intlLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
@@ -85,7 +87,7 @@ export function DataTable<T>({
   searchPlaceholder,
   search,
   paging,
-  noun = ["fiche", "fiches"],
+  noun,
   total,
   filters,
   filtered = false,
@@ -95,6 +97,8 @@ export function DataTable<T>({
   emptyDescription,
   emptyAction,
 }: DataTableProps<T>) {
+  const { locale, tr } = useI18n();
+  const resolvedNoun: [string, string] = noun ?? [tr("fiche", "record"), tr("fiches", "records")];
   const [ownQuery, setOwnQuery] = useState("");
   const query = search ? search.value : ownQuery;
   const setQuery = search ? search.onChange : setOwnQuery;
@@ -120,10 +124,10 @@ export function DataTable<T>({
       const order =
         typeof x === "number" && typeof y === "number"
           ? x - y
-          : String(x).localeCompare(String(y), "fr", { numeric: true });
+          : String(x).localeCompare(String(y), intlLocale(locale), { numeric: true });
       return sortDesc ? -order : order;
     });
-  }, [rows, query, sortKey, sortDesc, columns, searchText, search]);
+  }, [rows, query, sortKey, sortDesc, columns, searchText, search, locale]);
 
   const pageSize = paging?.pageSize ?? PAGE_SIZE;
   const count = paging?.count ?? visible.length;
@@ -153,23 +157,25 @@ export function DataTable<T>({
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
           />
-          <InputClear aria-label="Effacer la recherche" />
+          <InputClear aria-label={tr("Effacer la recherche", "Clear search")} />
         </InputGroup>
         {filters ? <div className="grid w-full grid-cols-2 gap-2 sm:contents">{filters}</div> : null}
       </div>
 
       {error ? (
         <div role="alert" className="rounded-lg border p-6 text-sm">
-          <p className="font-medium">La liste n&apos;a pas pu être chargée.</p>
+          <p className="font-medium">{tr("La liste n'a pas pu être chargée.", "The list could not be loaded.")}</p>
           <p className="mt-1 mb-4 text-muted-foreground">{error.message}</p>
-          <Button onClick={onRetry}>Réessayer</Button>
+          <Button onClick={onRetry}>{tr("Réessayer", "Retry")}</Button>
         </div>
       ) : rows && visible.length === 0 ? (
         <Empty className="rounded-lg border border-dashed">
           <EmptyHeader>
-            <EmptyTitle>{narrowed ? "Aucun résultat" : emptyTitle}</EmptyTitle>
+            <EmptyTitle>{narrowed ? tr("Aucun résultat", "No results") : emptyTitle}</EmptyTitle>
             <EmptyDescription>
-              {narrowed ? "Rien ne correspond à la recherche ou aux filtres." : emptyDescription}
+              {narrowed
+                ? tr("Rien ne correspond à la recherche ou aux filtres.", "Nothing matches your search or filters.")
+                : emptyDescription}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -180,7 +186,7 @@ export function DataTable<T>({
                   onResetFilters?.();
                 }}
               >
-                Tout afficher
+                {tr("Tout afficher", "Show all")}
               </Button>
             ) : (
               emptyAction
@@ -227,7 +233,7 @@ export function DataTable<T>({
                 })}
                 {actions ? (
                   <th scope="col" className="sticky right-0 w-12 bg-muted px-2">
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{tr("Actions", "Actions")}</span>
                   </th>
                 ) : null}
               </tr>
@@ -260,7 +266,11 @@ export function DataTable<T>({
                             >
                               <MenuTrigger
                                 render={
-                                  <Button variant="ghost" size="icon" aria-label={`Actions pour ${rowLabel(row)}`} />
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={tr(`Actions pour ${rowLabel(row)}`, `Actions for ${rowLabel(row)}`)}
+                                  />
                                 }
                               >
                                 <MoreHorizontal />
@@ -288,18 +298,31 @@ export function DataTable<T>({
         <div className="mt-3 flex min-h-8 items-center justify-between gap-3 text-[13px] text-muted-foreground">
           <p aria-live="polite" className="tabular-nums">
             {count > pageSize
-              ? `${current * pageSize + 1} à ${current * pageSize + shown.length} sur ${count}`
-              : `${count} ${noun[count > 1 ? 1 : 0]}`}
-            {total !== undefined && total > count ? ` (les plus récentes, ${total} au total)` : null}
+              ? tr(
+                  `${(current * pageSize + 1).toLocaleString(intlLocale(locale))} à ${(current * pageSize + shown.length).toLocaleString(intlLocale(locale))} sur ${count.toLocaleString(intlLocale(locale))}`,
+                  `${(current * pageSize + 1).toLocaleString(intlLocale(locale))} to ${(current * pageSize + shown.length).toLocaleString(intlLocale(locale))} of ${count.toLocaleString(intlLocale(locale))}`
+                )
+              : `${count.toLocaleString(intlLocale(locale))} ${resolvedNoun[locale === "en" ? (count === 1 ? 0 : 1) : count > 1 ? 1 : 0]}`}
+            {total !== undefined && total > count
+              ? tr(
+                  ` (les plus récentes, ${total.toLocaleString(intlLocale(locale))} au total)`,
+                  ` (most recent, ${total.toLocaleString(intlLocale(locale))} total)`
+                )
+              : null}
           </p>
           {pageCount > 1 ? (
             <div className="flex gap-1.5">
-              <Button size="icon" aria-label="Page précédente" disabled={current === 0} onClick={() => setPage(current - 1)}>
+              <Button
+                size="icon"
+                aria-label={tr("Page précédente", "Previous page")}
+                disabled={current === 0}
+                onClick={() => setPage(current - 1)}
+              >
                 <ChevronLeft />
               </Button>
               <Button
                 size="icon"
-                aria-label="Page suivante"
+                aria-label={tr("Page suivante", "Next page")}
                 disabled={current >= pageCount - 1}
                 onClick={() => setPage(current + 1)}
               >

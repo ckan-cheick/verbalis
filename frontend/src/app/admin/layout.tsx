@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldOff } from "lucide-react";
+import { useI18n } from "@/components/i18n-provider";
 import { ADMIN_SECTION_PERMISSIONS, AuthUser, getStoredUser, hasAnyPermission } from "@/lib/api";
 import {
   Empty,
@@ -27,6 +28,7 @@ const ROUTE_PERMISSIONS: { prefix: string; anyOf: string[] }[] = [
 
 /** Spares unauthorized roles a page of refused requests; the API enforces every permission itself. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const { tr } = useI18n();
   const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(null);
   useEffect(() => setUser(getStoredUser()), [pathname]);
@@ -44,13 +46,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <EmptyMedia variant="icon">
           <ShieldOff />
         </EmptyMedia>
-        <EmptyTitle>Accès non autorisé</EmptyTitle>
+        <EmptyTitle>{tr("Accès non autorisé", "Access denied")}</EmptyTitle>
         <EmptyDescription>
-          Votre rôle ne dispose pas de la permission requise pour cette section. Demandez à un administrateur si vous en avez besoin.
+          {tr(
+            "Votre rôle ne dispose pas de la permission requise pour cette section. Demandez à un administrateur si vous en avez besoin.",
+            "Your role does not have the required permission for this section. Ask an administrator if you need access."
+          )}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Link href="/">Revenir aux dossiers à examiner</Link>
+        <Link href="/">{tr("Revenir aux dossiers à examiner", "Back to cases to review")}</Link>
       </EmptyContent>
     </Empty>
   );

@@ -22,8 +22,10 @@ import {
   DialogTitle,
 } from "@/components/keyframery/dialog";
 import { toast } from "@/components/keyframery/toast";
+import { useI18n } from "@/components/i18n-provider";
 import { send, usePermissions, useRoles } from "@/lib/admin";
 import { ApiError, getStoredUser, PermissionItem, RoleItem } from "@/lib/api";
+import { translatePermissionCategory, translateRole } from "@/lib/i18n";
 
 const ADMIN_LOCKED = new Set(["roles:manage", "users:manage"]);
 
@@ -64,6 +66,7 @@ const CLOSED_STATE: RoleEditorState = {
 };
 
 export default function RolesPage() {
+  const { locale, tr } = useI18n();
   const queryClient = useQueryClient();
   const roles = useRoles();
   const permissionsQuery = usePermissions();
@@ -91,8 +94,8 @@ export default function RolesPage() {
     setEditor({
       ...CLOSED_STATE,
       open: true,
-      name: template ? `${template.name} (copie)` : "",
-      code: template ? slugifyCode(`${template.code}_COPIE`) : "",
+      name: template ? `${translateRole(template.code, template.name, locale)} (${tr("copie", "copy")})` : "",
+      code: template ? slugifyCode(`${template.code}_${tr("COPIE", "COPY")}`) : "",
       description: template?.description ?? "",
       permissions: template ? [...template.permissions] : ["dossiers:view"],
     });
@@ -156,10 +159,10 @@ export default function RolesPage() {
     try {
       if (editor.editing) {
         await send("PATCH", `/auth/roles/${editor.editing.id}/`, payload);
-        toast.success("Rôle mis à jour", { description: payload.name });
+        toast.success(tr("Rôle mis à jour", "Role updated"), { description: payload.name });
       } else {
         await send("POST", "/auth/roles/", payload);
-        toast.success("Rôle créé", { description: payload.name });
+        toast.success(tr("Rôle créé", "Role created"), { description: payload.name });
       }
       setEditor(CLOSED_STATE);
       refresh();
@@ -182,7 +185,10 @@ export default function RolesPage() {
         setEditor((prev) => ({
           ...prev,
           saving: false,
-          error: "Le serveur ne répond pas. Vérifiez la connexion, puis réessayez.",
+          error: tr(
+            "Le serveur ne répond pas. Vérifiez la connexion, puis réessayez.",
+            "Server not responding. Check your connection and try again."
+          ),
         }));
       }
     }
@@ -191,30 +197,31 @@ export default function RolesPage() {
   const columns: Column<RoleItem>[] = [
     {
       key: "name",
-      header: "Rôle",
-      sort: (role) => role.name,
+      header: tr("Rôle", "Role"),
+      sort: (role) => translateRole(role.code, role.name, locale),
       cell: (role) => (
-        <RowTitle title={role.name} subtitle={role.code} onClick={() => openEdit(role)} />
+        <RowTitle title={translateRole(role.code, role.name, locale)} subtitle={role.code} onClick={() => openEdit(role)} />
       ),
     },
     {
       key: "type",
-      header: "Type",
+      header: tr("Type", "Type"),
       sort: (role) => (role.is_system ? 0 : 1),
       cell: (role) => (
         <Status tone={role.is_system ? "ok" : "off"}>
-          {role.is_system ? "Système" : "Personnalisé"}
+          {role.is_system ? tr("Système", "System") : tr("Personnalisé", "Custom")}
         </Status>
       ),
     },
     {
       key: "permissions",
-      header: "Permissions",
+      header: tr("Permissions", "Permissions"),
       sort: (role) => role.permissions_count,
       cell: (role) => (
         <div className="space-y-1">
           <span className="font-medium tabular-nums">
-            {role.permissions_count} permission{role.permissions_count > 1 ? "s" : ""}
+            {role.permissions_count}{" "}
+            {role.permissions_count > 1 ? tr("permissions", "permissions") : tr("permission", "permission")}
           </span>
           <div className="flex max-w-60 flex-wrap gap-1">
             {role.permissions.slice(0, 3).map((code) => (
@@ -231,14 +238,14 @@ export default function RolesPage() {
     },
     {
       key: "users",
-      header: "Utilisateurs",
+      header: tr("Utilisateurs", "Users"),
       sort: (role) => role.users_count,
       className: "text-right tabular-nums",
       cell: (role) => role.users_count,
     },
     {
       key: "description",
-      header: "Description",
+      header: tr("Description", "Description"),
       cell: (role) => (
         <span className="line-clamp-2 max-w-56 text-xs text-muted-foreground">
           {role.description || "—"}
@@ -250,15 +257,18 @@ export default function RolesPage() {
   const createButton = (
     <Button variant="primary" onClick={() => openCreate()}>
       <Plus />
-      Nouveau rôle
+      {tr("Nouveau rôle", "New role")}
     </Button>
   );
 
   return (
     <>
       <PageHeader
-        title="Rôles et permissions"
-        description="Créez des rôles sur mesure et choisissez précisément les actions autorisées. Les modifications s'appliquent immédiatement."
+        title={tr("Rôles et permissions", "Roles & permissions")}
+        description={tr(
+          "Créez des rôles sur mesure et choisissez précisément les actions autorisées. Les modifications s'appliquent immédiatement.",
+          "Create custom roles and choose the exact actions permitted. Changes take effect immediately."
+        )}
       >
         {createButton}
       </PageHeader>
@@ -269,38 +279,48 @@ export default function RolesPage() {
         onRetry={() => void roles.refetch()}
         columns={columns}
         rowKey={(role) => role.id}
-        rowLabel={(role) => role.name}
-        searchText={(role) => `${role.name} ${role.code} ${role.description} ${role.permissions.join(" ")}`}
-        searchPlaceholder="Rechercher un rôle ou une permission"
-        noun={["rôle", "rôles"]}
+        rowLabel={(role) => translateRole(role.code, role.name, locale)}
+        searchText={(role) =>
+          `${role.name} ${translateRole(role.code, role.name, locale)} ${role.code} ${role.description} ${role.permissions.join(" ")}`
+        }
+        searchPlaceholder={tr("Rechercher un rôle ou une permission", "Search roles or permissions")}
+        noun={[tr("rôle", "role"), tr("rôles", "roles")]}
         actions={(role) => [
-          { value: "edit", label: "Modifier / Permissions", icon: <Pencil />, onSelect: () => openEdit(role) },
-          { value: "duplicate", label: "Dupliquer", icon: <Copy />, onSelect: () => openCreate(role) },
+          {
+            value: "edit",
+            label: tr("Modifier / Permissions", "Edit / Permissions"),
+            icon: <Pencil />,
+            onSelect: () => openEdit(role),
+          },
+          { value: "duplicate", label: tr("Dupliquer", "Duplicate"), icon: <Copy />, onSelect: () => openCreate(role) },
           ...(role.is_system
             ? []
             : [
                 {
                   value: "delete",
-                  label: "Supprimer",
+                  label: tr("Supprimer", "Delete"),
                   icon: <Trash2 />,
                   destructive: true,
                   onSelect: () =>
                     confirm({
-                      title: "Supprimer ce rôle ?",
-                      description: `Le rôle « ${role.name} » sera supprimé définitivement. Un rôle encore attribué à un utilisateur ne peut pas être supprimé.`,
-                      actionLabel: "Supprimer",
+                      title: tr("Supprimer ce rôle ?", "Delete this role?"),
+                      description: tr(
+                        `Le rôle « ${role.name} » sera supprimé définitivement. Un rôle encore attribué à un utilisateur ne peut pas être supprimé.`,
+                        `The role "${role.name}" will be permanently deleted. A role still assigned to users cannot be deleted.`
+                      ),
+                      actionLabel: tr("Supprimer", "Delete"),
                       destructive: true,
                       run: async () => {
                         await send("DELETE", `/auth/roles/${role.id}/`);
-                        toast.success("Rôle supprimé", { description: role.name });
+                        toast.success(tr("Rôle supprimé", "Role deleted"), { description: role.name });
                         refresh();
                       },
                     }),
                 },
               ]),
         ]}
-        emptyTitle="Aucun rôle"
-        emptyDescription="Créez un premier rôle personnalisé."
+        emptyTitle={tr("Aucun rôle", "No roles")}
+        emptyDescription={tr("Créez un premier rôle personnalisé.", "Create your first custom role.")}
         emptyAction={createButton}
       />
 
@@ -314,11 +334,21 @@ export default function RolesPage() {
         <DialogBackdrop />
         <DialogContent style={{ "--dialog-width": "760px" } as React.CSSProperties}>
           <DialogHeader>
-            <DialogTitle>{editor.editing ? editor.editing.name : "Nouveau rôle"}</DialogTitle>
+            <DialogTitle>
+              {editor.editing
+                ? translateRole(editor.editing.code, editor.editing.name, locale)
+                : tr("Nouveau rôle", "New role")}
+            </DialogTitle>
             <DialogDescription>
               {editor.editing?.is_system
-                ? "Rôle système : son code est verrouillé, mais ses permissions restent configurables."
-                : "Attribuez uniquement les permissions nécessaires (principe du moindre privilège)."}
+                ? tr(
+                    "Rôle système : son code est verrouillé, mais ses permissions restent configurables.",
+                    "System role: its code is locked, but its permissions remain configurable."
+                  )
+                : tr(
+                    "Attribuez uniquement les permissions nécessaires (principe du moindre privilège).",
+                    "Assign only the required permissions (principle of least privilege)."
+                  )}
             </DialogDescription>
           </DialogHeader>
 
@@ -326,10 +356,10 @@ export default function RolesPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
                 name="role_name"
-                label="Nom du rôle"
+                label={tr("Nom du rôle", "Role name")}
                 required
                 maxLength={120}
-                placeholder="Ex. Opérateur Mur Vidéo"
+                placeholder={tr("Ex. Opérateur Mur Vidéo", "e.g. Video Wall Operator")}
                 value={editor.name}
                 onChange={(name) =>
                   setEditor((prev) => ({
@@ -342,24 +372,31 @@ export default function RolesPage() {
               />
               <TextField
                 name="role_code"
-                label="Code technique"
+                label={tr("Code technique", "Technical code")}
                 required
                 maxLength={40}
                 spellCheck={false}
                 disabled={Boolean(editor.editing?.is_system)}
-                placeholder="OPERATEUR_DIRECT"
+                placeholder={tr("OPERATEUR_DIRECT", "LIVE_OPERATOR")}
                 value={editor.code}
                 onChange={(code) =>
                   setEditor((prev) => ({ ...prev, code: slugifyCode(code), codeTouched: true }))
                 }
-                hint={editor.editing?.is_system ? "Code système non modifiable." : "Généré automatiquement en MAJUSCULES."}
+                hint={
+                  editor.editing?.is_system
+                    ? tr("Code système non modifiable.", "System code cannot be changed.")
+                    : tr("Généré automatiquement en MAJUSCULES.", "Automatically generated in UPPERCASE.")
+                }
                 error={editor.fieldErrors.code}
               />
               <TextareaField
                 name="role_description"
-                label="Description"
+                label={tr("Description", "Description")}
                 className="sm:col-span-2"
-                placeholder="Décrivez brièvement les responsabilités de ce rôle"
+                placeholder={tr(
+                  "Décrivez brièvement les responsabilités de ce rôle",
+                  "Briefly describe this role's responsibilities"
+                )}
                 value={editor.description}
                 onChange={(description) => setEditor((prev) => ({ ...prev, description }))}
                 error={editor.fieldErrors.description}
@@ -369,7 +406,8 @@ export default function RolesPage() {
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[13px] font-semibold">
-                  Permissions attribuées ({editor.permissions.length} / {permissionsQuery.data?.length ?? 0})
+                  {tr("Permissions attribuées", "Assigned permissions")} ({editor.permissions.length} /{" "}
+                  {permissionsQuery.data?.length ?? 0})
                 </h3>
               </div>
 
@@ -380,14 +418,14 @@ export default function RolesPage() {
                   return (
                     <section key={category} className="rounded-lg border">
                       <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
-                        <h4 className="text-xs font-semibold">{category}</h4>
+                        <h4 className="text-xs font-semibold">{translatePermissionCategory(category, locale)}</h4>
                         {unlocked.length > 0 ? (
                           <button
                             type="button"
                             onClick={() => toggleCategory(items)}
                             className="cursor-pointer text-xs font-medium text-primary hover:underline"
                           >
-                            {allSelected ? "Tout décocher" : "Tout cocher"}
+                            {allSelected ? tr("Tout décocher", "Uncheck all") : tr("Tout cocher", "Check all")}
                           </button>
                         ) : null}
                       </div>
@@ -433,13 +471,13 @@ export default function RolesPage() {
             {editor.error ? <Notice tone="danger">{editor.error}</Notice> : null}
 
             <DialogFooter>
-              <DialogClose disabled={editor.saving}>Annuler</DialogClose>
+              <DialogClose disabled={editor.saving}>{tr("Annuler", "Cancel")}</DialogClose>
               <Button type="submit" variant="primary" disabled={editor.saving}>
-                {editor.editing ? "Enregistrer les permissions" : "Créer le rôle"}
+                {editor.editing ? tr("Enregistrer les permissions", "Save permissions") : tr("Créer le rôle", "Create role")}
               </Button>
             </DialogFooter>
           </form>
-          <DialogClose variant="icon" aria-label="Fermer" disabled={editor.saving} />
+          <DialogClose variant="icon" aria-label={tr("Fermer", "Close")} disabled={editor.saving} />
         </DialogContent>
       </Dialog>
 

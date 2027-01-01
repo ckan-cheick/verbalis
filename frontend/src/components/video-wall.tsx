@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ExternalLink, Maximize2, Play, Radio, Square } from "lucide-react";
 import { streamStatusTone } from "@/components/camera-live-modal";
 import { Status } from "@/components/admin/status";
+import { useI18n } from "@/components/i18n-provider";
 import { CameraInfo } from "@/lib/api";
+import { translateInfractionShort, translateStreamStatus } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export const DEMO_MULTI_URLS = [
@@ -45,6 +47,7 @@ export function CameraWallTile({
   onExpand: (camera: CameraInfo) => void;
   onToggleLive: (camera: CameraInfo, enable: boolean) => void;
 }) {
+  const { locale, tr } = useI18n();
   const [frameSrc, setFrameSrc] = useState<string | null>(null);
 
   const liveStatus = camera.stream_status ?? "IDLE";
@@ -114,8 +117,8 @@ export function CameraWallTile({
           <span className="mr-1.5 hidden items-center text-[11px] text-slate-200 sm:inline-flex">
             <Status tone={streamStatusTone(liveStatus)}>
               {liveStatus === "ONLINE" && camera.live_fps > 0
-                ? `${camera.live_fps.toFixed(1)} ips`
-                : camera.stream_status_display || liveStatus}
+                ? `${camera.live_fps.toFixed(1)} ${tr("ips", "fps")}`
+                : translateStreamStatus(liveStatus, camera.stream_status_display || liveStatus, locale)}
             </Status>
           </span>
           {isAdmin ? (
@@ -123,8 +126,8 @@ export function CameraWallTile({
               type="button"
               disabled={busy}
               onClick={() => onToggleLive(camera, !isEnabled)}
-              title={isEnabled ? "Arrêter le direct" : "Démarrer le direct"}
-              aria-label={isEnabled ? `Arrêter ${camera.code}` : `Démarrer ${camera.code}`}
+              title={isEnabled ? tr("Arrêter le direct", "Stop live stream") : tr("Démarrer le direct", "Start live stream")}
+              aria-label={isEnabled ? tr(`Arrêter ${camera.code}`, `Stop ${camera.code}`) : tr(`Démarrer ${camera.code}`, `Start ${camera.code}`)}
               className={cn(
                 "inline-flex size-6 cursor-pointer items-center justify-center rounded border border-slate-700 bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50",
                 isEnabled && "border-red-800/80 bg-red-950/60 text-red-200 hover:bg-red-900/70"
@@ -136,16 +139,16 @@ export function CameraWallTile({
           <button
             type="button"
             onClick={() => onExpand(camera)}
-            title="Agrandir"
-            aria-label={`Agrandir ${camera.code}`}
+            title={tr("Agrandir", "Expand")}
+            aria-label={tr(`Agrandir ${camera.code}`, `Expand ${camera.code}`)}
             className="inline-flex size-6 cursor-pointer items-center justify-center rounded border border-slate-700 bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
           >
             <Maximize2 className="size-3" />
           </button>
           <Link
             href={`/cameras/${camera.id}`}
-            title="Ouvrir la page caméra"
-            aria-label={`Ouvrir la page ${camera.code}`}
+            title={tr("Ouvrir la page caméra", "Open camera page")}
+            aria-label={tr(`Ouvrir la page ${camera.code}`, `Open page for ${camera.code}`)}
             className="inline-flex size-6 items-center justify-center rounded border border-slate-700 bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
           >
             <ExternalLink className="size-3" />
@@ -157,12 +160,12 @@ export function CameraWallTile({
       <div
         onDoubleClick={() => onExpand(camera)}
         className="relative flex aspect-video w-full cursor-pointer items-center justify-center overflow-hidden bg-black"
-        title="Double-cliquez pour agrandir"
+        title={tr("Double-cliquez pour agrandir", "Double-click to expand")}
       >
         {frameSrc ? (
           <img
             src={frameSrc}
-            alt={`Flux en direct ${camera.code}`}
+            alt={tr(`Flux en direct ${camera.code}`, `Live stream ${camera.code}`)}
             className="h-full w-full object-contain"
           />
         ) : (
@@ -171,11 +174,11 @@ export function CameraWallTile({
             <p className="text-xs font-medium text-slate-300">
               {isEnabled
                 ? camera.health_state === "STALE"
-                  ? "Signal perdu"
+                  ? tr("Signal perdu", "Signal lost")
                   : liveStatus === "ERROR"
-                  ? "Flux indisponible"
-                  : "Connexion au flux…"
-                : "En veille"}
+                  ? tr("Flux indisponible", "Stream unavailable")
+                  : tr("Connexion au flux…", "Connecting to stream…")
+                : tr("En veille", "Standby")}
             </p>
             {isEnabled && camera.last_stream_error ? (
               <p className="max-w-xs text-[11px] text-red-300">{camera.last_stream_error}</p>
@@ -190,7 +193,7 @@ export function CameraWallTile({
                 className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-100 hover:bg-slate-700 disabled:opacity-50"
               >
                 <Play className="size-3" />
-                Démarrer
+                {tr("Démarrer", "Start")}
               </button>
             ) : null}
           </div>
@@ -208,11 +211,11 @@ export function CameraWallTile({
               key={inf.code}
               className="hidden rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 sm:inline"
             >
-              {inf.short_label}
+              {translateInfractionShort(inf.code, inf.short_label, locale)}
             </span>
           ))}
           <span className="tabular-nums text-slate-300">
-            Dossiers : <strong className="text-white">{camera.live_dossiers_count ?? 0}</strong>
+            {tr("Dossiers :", "Cases:")} <strong className="text-white">{camera.live_dossiers_count ?? 0}</strong>
           </span>
         </div>
       </div>

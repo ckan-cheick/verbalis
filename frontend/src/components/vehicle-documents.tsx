@@ -6,13 +6,14 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Status } from "@/components/admin/status";
 import { SelectField, TextareaField, TextField } from "@/components/admin/fields";
 import { Notice } from "@/components/display";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/keyframery/button";
 import { toast } from "@/components/keyframery/toast";
 import {
   createVehicleDocument,
   deleteVehicleDocument,
-  DOC_ADMIN_STATUS_OPTIONS,
-  DOC_TYPE_OPTIONS,
+  getDocAdminStatusOptions,
+  getDocTypeOptions,
   updateVehicleDocument,
 } from "@/lib/admin";
 import {
@@ -26,6 +27,7 @@ import {
   VehicleDocument,
   VehicleOverallCompliance,
 } from "@/lib/api";
+import { translateDocAdminStatus, translateDocCompliance, translateDocType, type Locale } from "@/lib/i18n";
 import { formatDate, formatDateOnly } from "@/lib/utils";
 
 const OVERALL_META: Record<
@@ -51,20 +53,6 @@ const DOC_STATUS_META: Record<
   MISSING: { tone: "off", label: "Manquant" },
 };
 
-const SHORT_DOC_LABELS: Record<VehicleDocType, string> = {
-  INSURANCE: "Assurance",
-  TECHNICAL_INSPECTION: "Visite tech.",
-  VIGNETTE: "Vignette",
-  REGISTRATION_CARD: "Carte grise",
-};
-
-const FULL_DOC_LABELS: Record<VehicleDocType, string> = {
-  INSURANCE: "Assurance RC (CIMA)",
-  TECHNICAL_INSPECTION: "Visite technique",
-  VIGNETTE: "Vignette fiscale",
-  REGISTRATION_CARD: "Carte grise",
-};
-
 const DEFAULT_ISSUERS: Record<VehicleDocType, string> = {
   INSURANCE: "[FICTIF] CNAR Assurances",
   TECHNICAL_INSPECTION: "[FICTIF] CNT Bamako",
@@ -79,14 +67,14 @@ const DEFAULT_SOURCES: Record<VehicleDocType, string> = {
   REGISTRATION_CARD: "DNR-MALI-SIMULE",
 };
 
-function formatDaysHint(days: number | null, status: DocumentComplianceStatus): string {
+function formatDaysHint(days: number | null, status: DocumentComplianceStatus, locale: Locale): string {
   if (days === null || status === "NOT_APPLICABLE") return "";
   if (days < 0) {
     const abs = Math.abs(days);
-    return `depuis ${abs} j`;
+    return locale === "en" ? `${abs}d ago` : `depuis ${abs} j`;
   }
-  if (days === 0) return "expire aujourd'hui";
-  return `dans ${days} j`;
+  if (days === 0) return locale === "en" ? "expires today" : "expire aujourd'hui";
+  return locale === "en" ? `in ${days}d` : `dans ${days} j`;
 }
 
 export function ComplianceBadge({
@@ -96,20 +84,44 @@ export function ComplianceBadge({
   summary?: VehicleComplianceSummary | null;
   showDetails?: boolean;
 }) {
+  const { locale, tr } = useI18n();
   if (!summary) {
-    return <Status tone="off">Non renseigné</Status>;
+    return <Status tone="off">{tr("Non renseigné", "Not provided")}</Status>;
   }
   const meta = OVERALL_META[summary.overall_status] ?? { tone: "off" as const, label: summary.overall_status };
   const details: string[] = [];
   if (showDetails) {
-    if (summary.alert_count > 0) details.push(`${summary.alert_count} alerte${summary.alert_count > 1 ? "s" : ""}`);
-    if (summary.expired_count > 0) details.push(`${summary.expired_count} expiré${summary.expired_count > 1 ? "s" : ""}`);
-    if (summary.warning_count > 0) details.push(`${summary.warning_count} à suivre`);
-    if (summary.missing_types.length > 0) details.push(`${summary.missing_types.length} manquant${summary.missing_types.length > 1 ? "s" : ""}`);
+    if (summary.alert_count > 0) {
+      details.push(
+        tr(
+          `${summary.alert_count} alerte${summary.alert_count > 1 ? "s" : ""}`,
+          `${summary.alert_count} alert${summary.alert_count > 1 ? "s" : ""}`
+        )
+      );
+    }
+    if (summary.expired_count > 0) {
+      details.push(
+        tr(
+          `${summary.expired_count} expiré${summary.expired_count > 1 ? "s" : ""}`,
+          `${summary.expired_count} expired`
+        )
+      );
+    }
+    if (summary.warning_count > 0) {
+      details.push(tr(`${summary.warning_count} à suivre`, `${summary.warning_count} to monitor`));
+    }
+    if (summary.missing_types.length > 0) {
+      details.push(
+        tr(
+          `${summary.missing_types.length} manquant${summary.missing_types.length > 1 ? "s" : ""}`,
+          `${summary.missing_types.length} missing`
+        )
+      );
+    }
   }
   return (
     <div>
-      <Status tone={meta.tone}>{meta.label}</Status>
+      <Status tone={meta.tone}>{translateDocCompliance(summary.overall_status, meta.label, locale)}</Status>
       {details.length > 0 ? (
         <span className="mt-0.5 block text-xs whitespace-nowrap text-muted-foreground">
           {details.join(" · ")}
@@ -126,20 +138,26 @@ export function DocumentComplianceBadge({
   status: DocumentComplianceStatus;
   label?: string;
 }) {
+  const { locale } = useI18n();
   const meta = DOC_STATUS_META[status] ?? { tone: "off" as const, label: label ?? status };
-  return <Status tone={meta.tone}>{label || meta.label}</Status>;
+  return <Status tone={meta.tone}>{translateDocCompliance(status, label || meta.label, locale)}</Status>;
 }
 
 /** Compact read-only strip of the 4 documents for table cells (e.g. /cameras). */
 export function VehicleDocumentsStrip({ vehicle }: { vehicle: SyntheticVehicle }) {
+  const { locale, tr } = useI18n();
+  const docTypeOptions = getDocTypeOptions(locale);
   const byType = new Map(vehicle.documents.map((doc) => [doc.doc_type, doc]));
   return (
     <div className="space-y-1">
       <ComplianceBadge summary={vehicle.compliance_summary} />
       <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-        {DOC_TYPE_OPTIONS.map((opt) => {
+        {docTypeOptions.map((opt) => {
           const doc = byType.get(opt.value);
           const status: DocumentComplianceStatus = doc?.compliance_status ?? "MISSING";
+          const statusLabel = doc
+            ? translateDocCompliance(doc.compliance_status, doc.compliance_label, locale)
+            : tr("Manquant", "Missing");
           const dotColor =
             status === "VALID"
               ? "bg-emerald-600"
@@ -152,10 +170,10 @@ export function VehicleDocumentsStrip({ vehicle }: { vehicle: SyntheticVehicle }
             <span
               key={opt.value}
               className="inline-flex items-center gap-1 whitespace-nowrap"
-              title={`${opt.label} : ${doc?.compliance_label ?? "Manquant"}${doc?.expires_at ? ` (${formatDateOnly(doc.expires_at)})` : ""}`}
+              title={`${opt.label}${locale === "en" ? ":" : " :"} ${statusLabel}${doc?.expires_at ? ` (${formatDateOnly(doc.expires_at, locale)})` : ""}`}
             >
               <span aria-hidden className={`size-1.5 rounded-full ${dotColor}`} />
-              {SHORT_DOC_LABELS[opt.value]}
+              {opt.shortLabel}
             </span>
           );
         })}
@@ -176,7 +194,7 @@ interface DocFormState {
   notes: string;
 }
 
-function makeInitialForm(doc: VehicleDocument | null, docType: VehicleDocType): DocFormState {
+function makeInitialForm(doc: VehicleDocument | null, docType: VehicleDocType, locale: Locale): DocFormState {
   if (doc) {
     return {
       doc_type: doc.doc_type,
@@ -199,7 +217,10 @@ function makeInitialForm(doc: VehicleDocument | null, docType: VehicleDocType): 
     admin_status: docType === "TECHNICAL_INSPECTION" ? "NOT_APPLICABLE" : "ACTIVE",
     grace_days: "7",
     source_system: DEFAULT_SOURCES[docType],
-    notes: "[FICTIF] Donnée synthétique de démonstration.",
+    notes:
+      locale === "en"
+        ? "[FICTIF] Synthetic demonstration data."
+        : "[FICTIF] Donnée synthétique de démonstration.",
   };
 }
 
@@ -221,6 +242,12 @@ export function VehicleDocumentsManager({
   vehicle: SyntheticVehicle;
   readOnly?: boolean;
 }) {
+  const { locale, tr } = useI18n();
+  const docTypeOptions = getDocTypeOptions(locale);
+  const docAdminStatusOptions = getDocAdminStatusOptions(locale);
+  const docTypeLabel = (docType: VehicleDocType) =>
+    docTypeOptions.find((item) => item.value === docType)?.label ?? docType;
+
   const queryClient = useQueryClient();
   const [editingKey, setEditingKey] = useState<VehicleDocType | null>(null);
   const [editingDoc, setEditingDoc] = useState<VehicleDocument | null>(null);
@@ -241,7 +268,7 @@ export function VehicleDocumentsManager({
   function openForm(docType: VehicleDocType, doc: VehicleDocument | null) {
     setEditingKey(docType);
     setEditingDoc(doc);
-    setForm(makeInitialForm(doc, docType));
+    setForm(makeInitialForm(doc, docType, locale));
     setErrors({});
     setFormError("");
     setConfirmDeleteId(null);
@@ -275,10 +302,14 @@ export function VehicleDocumentsManager({
     try {
       if (editingDoc) {
         await updateVehicleDocument(vehicle.id, editingDoc.id, payload);
-        toast.success("Document modifié", { description: `${FULL_DOC_LABELS[form.doc_type]} — ${vehicle.plate_number}` });
+        toast.success(tr("Document modifié", "Document updated"), {
+          description: `${docTypeLabel(form.doc_type)} — ${vehicle.plate_number}`,
+        });
       } else {
         await createVehicleDocument(vehicle.id, payload);
-        toast.success("Document ajouté", { description: `${FULL_DOC_LABELS[form.doc_type]} — ${vehicle.plate_number}` });
+        toast.success(tr("Document ajouté", "Document added"), {
+          description: `${docTypeLabel(form.doc_type)} — ${vehicle.plate_number}`,
+        });
       }
       refresh();
       closeForm();
@@ -290,7 +321,12 @@ export function VehicleDocumentsManager({
           setFormError(err.message);
         }
       } else {
-        setFormError("Le serveur ne répond pas. Vérifiez la connexion, puis réessayez.");
+        setFormError(
+          tr(
+            "Le serveur ne répond pas. Vérifiez la connexion, puis réessayez.",
+            "The server is not responding. Check your connection and try again."
+          )
+        );
       }
     } finally {
       setSaving(false);
@@ -301,13 +337,15 @@ export function VehicleDocumentsManager({
     setSaving(true);
     try {
       await deleteVehicleDocument(vehicle.id, doc.id);
-      toast.success("Document supprimé", { description: `${doc.doc_type_display} — ${vehicle.plate_number}` });
+      toast.success(tr("Document supprimé", "Document deleted"), {
+        description: `${translateDocType(doc.doc_type, doc.doc_type_display, locale)} — ${vehicle.plate_number}`,
+      });
       setConfirmDeleteId(null);
       if (editingDoc?.id === doc.id) closeForm();
       refresh();
     } catch (err) {
-      toast.error("Suppression impossible", {
-        description: err instanceof ApiError ? err.message : "Erreur réseau.",
+      toast.error(tr("Suppression impossible", "Deletion failed"), {
+        description: err instanceof ApiError ? err.message : tr("Erreur réseau.", "Network error."),
       });
     } finally {
       setSaving(false);
@@ -318,24 +356,25 @@ export function VehicleDocumentsManager({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-[13px]">
         <div>
-          <span className="text-muted-foreground">Synthèse conformité : </span>
+          <span className="text-muted-foreground">{tr("Synthèse conformité : ", "Compliance summary: ")}</span>
           <span className="ml-1 inline-flex">
             <ComplianceBadge summary={vehicle.compliance_summary} />
           </span>
         </div>
         <span className="text-xs text-muted-foreground">
-          Données fictives uniquement — aucune sanction automatique
+          {tr("Données fictives uniquement — aucune sanction automatique", "Fictional data only — no automatic sanctions")}
         </span>
       </div>
 
       <ul className="divide-y rounded-lg border text-[13px]">
-        {DOC_TYPE_OPTIONS.map((opt) => {
+        {docTypeOptions.map((opt) => {
           const doc = byType.get(opt.value) ?? null;
           const isEditingThis = editingKey === opt.value;
           const expiryRequired =
             form &&
             form.doc_type !== "REGISTRATION_CARD" &&
             !["NOT_APPLICABLE", "OPPOSITION", "STOLEN", "SUSPENDED"].includes(form.admin_status);
+          const daysHint = doc ? formatDaysHint(doc.days_remaining, doc.compliance_status, locale) : "";
 
           return (
             <li key={opt.value} className="p-3">
@@ -352,41 +391,48 @@ export function VehicleDocumentsManager({
                   {doc ? (
                     <div className="grid gap-x-4 gap-y-0.5 text-xs text-muted-foreground sm:grid-cols-2">
                       <span>
-                        Échéance :{" "}
+                        {tr("Échéance :", "Expiry:")}{" "}
                         {doc.expires_at ? (
                           <span className="text-foreground tabular-nums">
-                            {formatDateOnly(doc.expires_at)}
-                            {formatDaysHint(doc.days_remaining, doc.compliance_status)
-                              ? ` (${formatDaysHint(doc.days_remaining, doc.compliance_status)})`
-                              : ""}
+                            {formatDateOnly(doc.expires_at, locale)}
+                            {daysHint ? ` (${daysHint})` : ""}
                           </span>
                         ) : doc.doc_type === "REGISTRATION_CARD" && doc.admin_status !== "NOT_APPLICABLE" ? (
-                          <span className="text-foreground">Permanente</span>
+                          <span className="text-foreground">{tr("Permanente", "Permanent")}</span>
                         ) : (
                           "—"
                         )}
                       </span>
                       <span>
-                        Statut admin. : <span className="text-foreground">{doc.admin_status_display}</span>
+                        {tr("Statut admin. :", "Admin status:")}{" "}
+                        <span className="text-foreground">
+                          {translateDocAdminStatus(doc.admin_status, doc.admin_status_display, locale)}
+                        </span>
                       </span>
                       <span>
-                        Émetteur : <span className="text-foreground">{doc.issuer || "—"}</span>
+                        {tr("Émetteur :", "Issuer:")} <span className="text-foreground">{doc.issuer || "—"}</span>
                       </span>
                       <span>
-                        N° réf. : <span className="font-mono text-foreground">{doc.reference_number || "—"}</span>
+                        {tr("N° réf. :", "Ref. no.:")}{" "}
+                        <span className="font-mono text-foreground">{doc.reference_number || "—"}</span>
                       </span>
                       <span>
-                        Grâce : <span className="text-foreground tabular-nums">{doc.grace_days} j</span>
-                      </span>
-                      <span>
-                        Synchro :{" "}
+                        {tr("Grâce :", "Grace:")}{" "}
                         <span className="text-foreground tabular-nums">
-                          {doc.source_system} · {formatDate(doc.synced_at)}
+                          {tr(`${doc.grace_days} j`, `${doc.grace_days}d`)}
+                        </span>
+                      </span>
+                      <span>
+                        {tr("Synchro :", "Synced:")}{" "}
+                        <span className="text-foreground tabular-nums">
+                          {doc.source_system} · {formatDate(doc.synced_at, locale)}
                         </span>
                       </span>
                     </div>
                   ) : (
-                    <p className="text-xs text-muted-foreground">Aucune fiche enregistrée pour ce document.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {tr("Aucune fiche enregistrée pour ce document.", "No record saved for this document.")}
+                    </p>
                   )}
                 </div>
 
@@ -395,23 +441,23 @@ export function VehicleDocumentsManager({
                   {doc && confirmDeleteId === doc.id ? (
                     <>
                       <Button size="sm" variant="destructive" disabled={saving} onClick={() => void handleDelete(doc)}>
-                        Confirmer
+                        {tr("Confirmer", "Confirm")}
                       </Button>
                       <Button size="sm" disabled={saving} onClick={() => setConfirmDeleteId(null)}>
-                        Annuler
+                        {tr("Annuler", "Cancel")}
                       </Button>
                     </>
                   ) : (
                     <>
                       <Button size="sm" disabled={saving} onClick={() => openForm(opt.value, doc)}>
                         {doc ? <Pencil /> : <Plus />}
-                        {doc ? "Modifier" : "Ajouter"}
+                        {doc ? tr("Modifier", "Edit") : tr("Ajouter", "Add")}
                       </Button>
                       {doc ? (
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={`Supprimer ${opt.label}`}
+                          aria-label={tr(`Supprimer ${opt.label}`, `Delete ${opt.label}`)}
                           disabled={saving}
                           onClick={() => setConfirmDeleteId(doc.id)}
                         >
@@ -429,34 +475,37 @@ export function VehicleDocumentsManager({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <SelectField
                       name={`admin_status_${opt.value}`}
-                      label="Statut administratif"
+                      label={tr("Statut administratif", "Administrative status")}
                       required
                       value={form.admin_status}
                       onChange={(value) => setForm({ ...form, admin_status: value as VehicleDocAdminStatus })}
-                      options={DOC_ADMIN_STATUS_OPTIONS}
+                      options={docAdminStatusOptions}
                       error={errors.admin_status}
                     />
                     <TextField
                       name={`reference_number_${opt.value}`}
-                      label="N° de référence / police"
+                      label={tr("N° de référence / police", "Reference / policy number")}
                       maxLength={80}
                       value={form.reference_number}
                       onChange={(value) => setForm({ ...form, reference_number: value })}
-                      placeholder="Ex. POL-FVA-2026-0001"
+                      placeholder={tr("Ex. POL-FVA-2026-0001", "e.g. POL-FVA-2026-0001")}
                       error={errors.reference_number}
                     />
                     <TextField
                       name={`issuer_${opt.value}`}
-                      label="Émetteur"
+                      label={tr("Émetteur", "Issuer")}
                       maxLength={120}
                       value={form.issuer}
                       onChange={(value) => setForm({ ...form, issuer: value })}
-                      hint="La mention [FICTIF] est ajoutée automatiquement."
+                      hint={tr(
+                        "La mention [FICTIF] est ajoutée automatiquement.",
+                        "The [FICTIF] tag is added automatically."
+                      )}
                       error={errors.issuer}
                     />
                     <TextField
                       name={`source_system_${opt.value}`}
-                      label="Source simulée"
+                      label={tr("Source simulée", "Simulated source")}
                       maxLength={80}
                       value={form.source_system}
                       onChange={(value) => setForm({ ...form, source_system: value })}
@@ -464,7 +513,7 @@ export function VehicleDocumentsManager({
                     />
                     <TextField
                       name={`issued_at_${opt.value}`}
-                      label="Date d'émission"
+                      label={tr("Date d'émission", "Issue date")}
                       type="date"
                       value={form.issued_at}
                       onChange={(value) => setForm({ ...form, issued_at: value })}
@@ -472,21 +521,24 @@ export function VehicleDocumentsManager({
                     />
                     <TextField
                       name={`expires_at_${opt.value}`}
-                      label="Date d'expiration"
+                      label={tr("Date d'expiration", "Expiration date")}
                       type="date"
                       required={Boolean(expiryRequired)}
                       value={form.expires_at}
                       onChange={(value) => setForm({ ...form, expires_at: value })}
                       hint={
                         form.doc_type === "REGISTRATION_CARD"
-                          ? "Laisser vide pour une carte grise permanente."
+                          ? tr(
+                              "Laisser vide pour une carte grise permanente.",
+                              "Leave empty for a permanent registration card."
+                            )
                           : undefined
                       }
                       error={errors.expires_at}
                     />
                     <TextField
                       name={`grace_days_${opt.value}`}
-                      label="Délai de grâce (jours)"
+                      label={tr("Délai de grâce (jours)", "Grace period (days)")}
                       type="number"
                       min={0}
                       max={90}
@@ -496,7 +548,7 @@ export function VehicleDocumentsManager({
                     />
                     <TextareaField
                       name={`notes_${opt.value}`}
-                      label="Notes"
+                      label={tr("Notes", "Notes")}
                       className="sm:col-span-2"
                       value={form.notes}
                       onChange={(value) => setForm({ ...form, notes: value })}
@@ -510,10 +562,10 @@ export function VehicleDocumentsManager({
                   ) : null}
                   <div className="mt-3 flex justify-end gap-2">
                     <Button size="sm" type="button" disabled={saving} onClick={closeForm}>
-                      Annuler
+                      {tr("Annuler", "Cancel")}
                     </Button>
                     <Button size="sm" type="submit" variant="primary" disabled={saving}>
-                      {editingDoc ? "Enregistrer le document" : "Créer le document"}
+                      {editingDoc ? tr("Enregistrer le document", "Save document") : tr("Créer le document", "Create document")}
                     </Button>
                   </div>
                 </form>
@@ -528,6 +580,8 @@ export function VehicleDocumentsManager({
 
 /** Read-only document compliance block inside the dossier detail page (/dossiers/[id]). */
 export function DossierDocumentsSection({ dossier }: { dossier: DossierDetail }) {
+  const { locale, isEn, tr } = useI18n();
+  const docTypeOptions = getDocTypeOptions(locale);
   const vehicle = dossier.matched_vehicle_detail;
   const isFuzzy = dossier.plate_match_status === "FUZZY" || dossier.document_check_unverified;
   const isExact = dossier.plate_match_status === "EXACT" && Boolean(vehicle);
@@ -536,28 +590,45 @@ export function DossierDocumentsSection({ dossier }: { dossier: DossierDetail })
   return (
     <section className="mt-6 border-t pt-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold">Documents obligatoires du véhicule (Base fictive)</h3>
+        <h3 className="text-[13px] font-semibold">
+          {tr("Documents obligatoires du véhicule (Base fictive)", "Mandatory vehicle documents (Fictional registry)")}
+        </h3>
         {isExact && vehicle ? <ComplianceBadge summary={vehicle.compliance_summary} /> : null}
       </div>
 
       {isFuzzy ? (
         <Notice tone="warning">
-          {dossier.document_check_message ||
-            "Correspondance plaque approximative (OCR) : vérification des documents suspendue jusqu'à confirmation manuelle de la plaque."}
+          {isEn
+            ? "Approximate plate match (OCR): document verification is paused until the plate is manually confirmed."
+            : dossier.document_check_message ||
+              "Correspondance plaque approximative (OCR) : vérification des documents suspendue jusqu'à confirmation manuelle de la plaque."}
         </Notice>
       ) : null}
 
       {isExact && alerts.length > 0 ? (
         <Notice tone="danger" className="mb-3">
-          Document(s) non conforme(s) détecté(s) ({alerts.map((a) => `${a.doc_type_display} : ${a.compliance_label}`).join(" · ")}) — à vérifier par l&apos;agent, aucune sanction automatique.
+          {tr(
+            `Document(s) non conforme(s) détecté(s) (${alerts
+              .map(
+                (a) =>
+                  `${translateDocType(a.doc_type, a.doc_type_display, locale)} : ${translateDocCompliance(a.compliance_status, a.compliance_label, locale)}`
+              )
+              .join(" · ")}) — à vérifier par l'agent, aucune sanction automatique.`,
+            `Non-compliant document(s) detected (${alerts
+              .map(
+                (a) =>
+                  `${translateDocType(a.doc_type, a.doc_type_display, locale)}: ${translateDocCompliance(a.compliance_status, a.compliance_label, locale)}`
+              )
+              .join(" · ")}) — for officer verification, no automatic sanctions.`
+          )}
         </Notice>
       ) : null}
 
       {isExact && vehicle ? (
         <ul className="grid gap-2.5 sm:grid-cols-2">
-          {DOC_TYPE_OPTIONS.map((opt) => {
+          {docTypeOptions.map((opt) => {
             const doc = vehicle.documents.find((item) => item.doc_type === opt.value);
-            const hint = doc ? formatDaysHint(doc.days_remaining, doc.compliance_status) : "";
+            const hint = doc ? formatDaysHint(doc.days_remaining, doc.compliance_status, locale) : "";
             return (
               <li key={opt.value} className="rounded-lg border p-3 text-[13px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -571,39 +642,46 @@ export function DossierDocumentsSection({ dossier }: { dossier: DossierDetail })
                 {doc ? (
                   <dl className="mt-2 space-y-0.5 text-xs text-muted-foreground">
                     <div className="flex justify-between gap-2">
-                      <dt>Expiration</dt>
+                      <dt>{tr("Expiration", "Expiration")}</dt>
                       <dd className="text-right text-foreground tabular-nums">
                         {doc.expires_at
-                          ? `${formatDateOnly(doc.expires_at)}${hint ? ` (${hint})` : ""}`
+                          ? `${formatDateOnly(doc.expires_at, locale)}${hint ? ` (${hint})` : ""}`
                           : doc.doc_type === "REGISTRATION_CARD" && doc.admin_status !== "NOT_APPLICABLE"
-                          ? "Permanente"
+                          ? tr("Permanente", "Permanent")
                           : "—"}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt>Émetteur</dt>
+                      <dt>{tr("Émetteur", "Issuer")}</dt>
                       <dd className="text-right text-foreground">{doc.issuer || "—"}</dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt>Référence</dt>
+                      <dt>{tr("Référence", "Reference")}</dt>
                       <dd className="text-right font-mono text-foreground">{doc.reference_number || "—"}</dd>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <dt>Synchronisé</dt>
+                      <dt>{tr("Synchronisé", "Synced")}</dt>
                       <dd className="text-right text-foreground tabular-nums">
-                        {doc.source_system} · {formatDate(doc.synced_at)}
+                        {doc.source_system} · {formatDate(doc.synced_at, locale)}
                       </dd>
                     </div>
                   </dl>
                 ) : (
-                  <p className="mt-2 text-xs text-muted-foreground">Fiche absente de la base fictive.</p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {tr("Fiche absente de la base fictive.", "No record in the fictional registry.")}
+                  </p>
                 )}
               </li>
             );
           })}
         </ul>
       ) : !isFuzzy ? (
-        <Notice>Contrôle documentaire non disponible sans correspondance exacte dans le registre fictif.</Notice>
+        <Notice>
+          {tr(
+            "Contrôle documentaire non disponible sans correspondance exacte dans le registre fictif.",
+            "Document check unavailable without an exact match in the fictional registry."
+          )}
+        </Notice>
       ) : null}
     </section>
   );

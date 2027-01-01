@@ -18,8 +18,10 @@ import {
   DialogTitle,
 } from "@/components/keyframery/dialog";
 import { toast } from "@/components/keyframery/toast";
+import { useI18n } from "@/components/i18n-provider";
 import { send } from "@/lib/admin";
 import { CameraInfo, getStoredUser, hasAnyPermission } from "@/lib/api";
+import { translateStreamStatus } from "@/lib/i18n";
 
 export const DEMO_LOOP_URL = "loop://01_bamako_sans_casque_nominal.mp4";
 
@@ -45,6 +47,7 @@ export function CameraLivePlayer({
   onRefresh: () => void;
   compact?: boolean;
 }) {
+  const { locale, tr } = useI18n();
   const user = getStoredUser();
   const isAdmin = hasAnyPermission(user, ["cameras:stream", "cameras:manage"]);
   const viewerRef = useRef<HTMLDivElement>(null);
@@ -137,8 +140,11 @@ export function CameraLivePlayer({
   async function toggleLive(enable: boolean, overrideUrl?: string) {
     const targetUrl = (overrideUrl ?? streamUrl).trim();
     if (enable && !targetUrl) {
-      toast.error("Adresse du flux manquante", {
-        description: "Saisissez une URL RTSP / HTTP MJPEG ou cliquez sur « Tester le flux démo ».",
+      toast.error(tr("Adresse du flux manquante", "Missing stream URL"), {
+        description: tr(
+          "Saisissez une URL RTSP / HTTP MJPEG ou cliquez sur « Tester le flux démo ».",
+          'Enter an RTSP / HTTP MJPEG URL or click "Test demo stream".'
+        ),
       });
       return;
     }
@@ -154,15 +160,15 @@ export function CameraLivePlayer({
       if (!enable) {
         setFrameSrc(null);
       }
-      toast.success(enable ? "Flux direct activé" : "Flux direct arrêté", {
+      toast.success(enable ? tr("Flux direct activé", "Live stream enabled") : tr("Flux direct arrêté", "Live stream stopped"), {
         description: enable
-          ? `${camera.code} — connexion du worker IA en cours.`
-          : `${camera.code} — surveillance directe mise en pause.`,
+          ? tr(`${camera.code} — connexion du worker IA en cours.`, `${camera.code} — AI worker connecting.`)
+          : tr(`${camera.code} — surveillance directe mise en pause.`, `${camera.code} — live monitoring paused.`),
       });
       onRefresh();
     } catch (err) {
-      toast.error("Action refusée", {
-        description: err instanceof Error ? err.message : "Impossible de mettre à jour le flux.",
+      toast.error(tr("Action refusée", "Action failed"), {
+        description: err instanceof Error ? err.message : tr("Impossible de mettre à jour le flux.", "Unable to update the stream."),
       });
     } finally {
       setBusy(false);
@@ -187,16 +193,16 @@ export function CameraLivePlayer({
           </div>
           <div className="flex items-center gap-3 text-slate-200">
             <Status tone={streamStatusTone(liveStatus)}>
-              {camera.stream_status_display || liveStatus}
+              {translateStreamStatus(liveStatus, camera.stream_status_display || liveStatus, locale)}
               {liveStatus === "ONLINE" && camera.live_fps > 0
-                ? ` · ${camera.live_fps.toFixed(1)} ips`
+                ? ` · ${camera.live_fps.toFixed(1)} ${tr("ips", "fps")}`
                 : ""}
             </Status>
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? "Quitter le plein écran" : "Plein écran"}
-              title={isFullscreen ? "Quitter le plein écran" : "Plein écran"}
+              aria-label={isFullscreen ? tr("Quitter le plein écran", "Exit fullscreen") : tr("Plein écran", "Fullscreen")}
+              title={isFullscreen ? tr("Quitter le plein écran", "Exit fullscreen") : tr("Plein écran", "Fullscreen")}
               className="inline-flex size-7 cursor-pointer items-center justify-center rounded-md border border-slate-700 bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 hover:text-white focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
@@ -216,7 +222,7 @@ export function CameraLivePlayer({
           {frameSrc ? (
             <img
               src={frameSrc}
-              alt={`Flux en direct ${camera.code}`}
+              alt={tr(`Flux en direct ${camera.code}`, `Live stream ${camera.code}`)}
               className="h-full w-full object-contain"
             />
           ) : (
@@ -225,14 +231,17 @@ export function CameraLivePlayer({
               <p className="font-medium text-slate-200">
                 {isEnabled
                   ? liveStatus === "ERROR"
-                    ? "Impossible de joindre le flux vidéo"
-                    : "Connexion au flux et chargement des détections IA…"
-                  : "Aucun flux en direct actif pour cette caméra"}
+                    ? tr("Impossible de joindre le flux vidéo", "Unable to reach the video stream")
+                    : tr("Connexion au flux et chargement des détections IA…", "Connecting to stream and loading AI detections…")
+                  : tr("Aucun flux en direct actif pour cette caméra", "No active live stream for this camera")}
               </p>
               <p className="text-xs text-slate-400">
                 {isEnabled && camera.last_stream_error
                   ? camera.last_stream_error
-                  : "Démarrez un flux caméra (RTSP, smartphone Wi-Fi) ou lancez le flux démo en boucle pour visualiser les détections en temps réel."}
+                  : tr(
+                      "Démarrez un flux caméra (RTSP, smartphone Wi-Fi) ou lancez le flux démo en boucle pour visualiser les détections en temps réel.",
+                      "Start a camera stream (RTSP, Wi-Fi smartphone) or launch the looping demo stream to view detections in real time."
+                    )}
               </p>
             </div>
           )}
@@ -240,12 +249,12 @@ export function CameraLivePlayer({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/90 px-4 py-2 text-xs text-slate-300">
           <span>
-            {frameCount > 0 ? `Images reçues : ${frameCount} · ` : ""}
-            Dossiers créés en direct :{" "}
+            {frameCount > 0 ? tr(`Images reçues : ${frameCount} · `, `Frames received: ${frameCount} · `) : ""}
+            {tr("Dossiers créés en direct :", "Cases created live:")}{" "}
             <strong className="text-white">{camera.live_dossiers_count ?? 0}</strong>
           </span>
           <Link href="/" className="font-medium text-emerald-400 hover:underline">
-            Voir la file « À examiner » →
+            {tr("Voir la file « À examiner » →", 'Open "To review" queue →')}
           </Link>
         </div>
       </div>
@@ -255,19 +264,19 @@ export function CameraLivePlayer({
           <div className="min-w-0 flex-1">
             <TextField
               name={`stream_url_${camera.id}`}
-              label="Adresse du flux (RTSP / HTTP MJPEG / démo)"
+              label={tr("Adresse du flux (RTSP / HTTP MJPEG / démo)", "Stream URL (RTSP / HTTP MJPEG / demo)")}
               placeholder="http://192.168.1.25:8080/video"
               spellCheck={false}
               value={streamUrl}
               onChange={setStreamUrl}
-              hint="Schémas autorisés : rtsp://, http://, https:// ou loop://."
+              hint={tr("Schémas autorisés : rtsp://, http://, https:// ou loop://.", "Allowed schemes: rtsp://, http://, https://, or loop://.")}
             />
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 sm:pb-6">
             {isEnabled ? (
               <Button variant="destructive" disabled={busy} onClick={() => void toggleLive(false)}>
                 <Square />
-                Arrêter le direct
+                {tr("Arrêter le direct", "Stop live stream")}
               </Button>
             ) : (
               <>
@@ -277,13 +286,13 @@ export function CameraLivePlayer({
                   onClick={() => void toggleLive(true)}
                 >
                   <Play />
-                  Démarrer le direct IA
+                  {tr("Démarrer le direct IA", "Start AI live stream")}
                 </Button>
                 <Button
                   disabled={busy}
                   onClick={() => void toggleLive(true, DEMO_LOOP_URL)}
                 >
-                  Tester le flux démo
+                  {tr("Tester le flux démo", "Test demo stream")}
                 </Button>
               </>
             )}
@@ -291,7 +300,10 @@ export function CameraLivePlayer({
         </div>
       ) : (
         <Notice>
-          Lecture seule : un administrateur peut démarrer ou modifier le flux vidéo. L&apos;IA signale uniquement, aucune sanction automatique.
+          {tr(
+            "Lecture seule : un administrateur peut démarrer ou modifier le flux vidéo. L'IA signale uniquement, aucune sanction automatique.",
+            "Read-only: an administrator can start or edit the video stream. AI flags only; no automated sanctions."
+          )}
         </Notice>
       )}
     </div>
@@ -309,18 +321,22 @@ export function CameraLiveModal({
   camera: CameraInfo | null;
   onRefresh: () => void;
 }) {
+  const { tr } = useI18n();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop />
       <DialogContent style={{ "--dialog-width": "920px" } as React.CSSProperties}>
         <DialogHeader>
           <DialogTitle>
-            {camera ? `Flux en direct — ${camera.code}` : "Flux en direct"}
+            {camera ? tr(`Flux en direct — ${camera.code}`, `Live stream — ${camera.code}`) : tr("Flux en direct", "Live stream")}
           </DialogTitle>
           <DialogDescription>
             {camera
               ? [camera.name, camera.site_name, camera.region_name].filter(Boolean).join(" · ")
-              : "Surveillance vidéo assistée par IA (aucune sanction automatique)."}
+              : tr(
+                  "Surveillance vidéo assistée par IA (aucune sanction automatique).",
+                  "AI-assisted video monitoring (no automated sanctions)."
+                )}
           </DialogDescription>
         </DialogHeader>
         <div className="mt-4">
@@ -334,12 +350,12 @@ export function CameraLiveModal({
               onClick={() => onOpenChange(false)}
             >
               <ExternalLink />
-              Ouvrir la page caméra
+              {tr("Ouvrir la page caméra", "Open camera page")}
             </Button>
           ) : null}
-          <DialogClose>Fermer</DialogClose>
+          <DialogClose>{tr("Fermer", "Close")}</DialogClose>
         </DialogFooter>
-        <DialogClose variant="icon" aria-label="Fermer" />
+        <DialogClose variant="icon" aria-label={tr("Fermer", "Close")} />
       </DialogContent>
     </Dialog>
   );

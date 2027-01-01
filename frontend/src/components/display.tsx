@@ -2,8 +2,10 @@
 
 import React from "react";
 import { Status } from "@/components/admin/status";
+import { useI18n } from "@/components/i18n-provider";
 import { SegmentedControl, SegmentedControlItem } from "@/components/keyframery/segmented-control";
 import type { DossierListItem } from "@/lib/api";
+import { translateDossierStatus } from "@/lib/i18n";
 import { cn, formatPct } from "@/lib/utils";
 
 /** A titled block. No fill and no shadow: the border is enough to group. */
@@ -126,6 +128,7 @@ export function Plate({ children, large }: { children: string; large?: boolean }
 
 /** A score from 0 to 1. It is an indication, so it stays neutral whatever its value. */
 export function Score({ value, label }: { value: number; label?: string }) {
+  const { locale } = useI18n();
   const width = `${Math.round(Math.min(1, Math.max(0, value)) * 100)}%`;
   const bar = (
     <span aria-hidden className="block h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -135,7 +138,7 @@ export function Score({ value, label }: { value: number; label?: string }) {
   if (!label) {
     return (
       <span className="flex w-24 items-center gap-2">
-        <span className="w-10 shrink-0 text-right whitespace-nowrap tabular-nums">{formatPct(value)}</span>
+        <span className="w-10 shrink-0 text-right whitespace-nowrap tabular-nums">{formatPct(value, locale)}</span>
         {bar}
       </span>
     );
@@ -144,7 +147,7 @@ export function Score({ value, label }: { value: number; label?: string }) {
     <div className="text-[13px]">
       <div className="mb-1.5 flex justify-between gap-3">
         <span>{label}</span>
-        <span className="font-medium tabular-nums">{formatPct(value)}</span>
+        <span className="font-medium tabular-nums">{formatPct(value, locale)}</span>
       </div>
       {bar}
     </div>
@@ -159,15 +162,17 @@ const DOSSIER_TONES = {
 } as const;
 
 export function DossierStatus({ status, label }: { status: DossierListItem["status"]; label: string }) {
-  return <Status tone={DOSSIER_TONES[status]}>{label}</Status>;
+  const { locale } = useI18n();
+  return <Status tone={DOSSIER_TONES[status]}>{translateDossierStatus(status, label, locale)}</Status>;
 }
 
 export function Thumbnail({ src }: { src: string | null }) {
+  const { tr } = useI18n();
   return src ? (
     <img src={src} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded-md bg-muted object-cover" />
   ) : (
     <span className="grid h-10 w-16 shrink-0 place-items-center rounded-md bg-muted text-[11px] text-muted-foreground">
-      Sans image
+      {tr("Sans image", "No image")}
     </span>
   );
 }

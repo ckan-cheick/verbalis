@@ -6,7 +6,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { layers, namedFlavor } from "@protomaps/basemaps";
 import { API_URL, HeatmapPoint } from "@/lib/api";
 import { ensurePmtilesProtocol } from "@/lib/pmtiles-protocol";
+import { useI18n } from "@/components/i18n-provider";
 import { useTheme } from "@/components/theme-provider";
+import { intlLocale, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type DisplayMode = "both" | "heat" | "points";
@@ -28,7 +30,7 @@ function escapeHtml(value: unknown): string {
   );
 }
 
-function buildStyle(flavor: "light" | "dark"): StyleSpecification {
+function buildStyle(flavor: "light" | "dark", locale: Locale): StyleSpecification {
   return {
     version: 8,
     glyphs: "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
@@ -42,7 +44,7 @@ function buildStyle(flavor: "light" | "dark"): StyleSpecification {
       },
     },
     layers: layers("protomaps", namedFlavor(flavor), {
-      lang: "fr",
+      lang: locale,
     }) as unknown as StyleSpecification["layers"],
   };
 }
@@ -54,14 +56,17 @@ export function ReportsHeatmap({
   points: HeatmapPoint[];
   className?: string;
 }) {
+  const { locale, tr } = useI18n();
   const { resolvedTheme } = useTheme();
   const flavor: "light" | "dark" = resolvedTheme === "dark" ? "dark" : "light";
   const [mode, setMode] = useState<DisplayMode>("both");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const modeRef = useRef<DisplayMode>(mode);
+  const localeRef = useRef<Locale>(locale);
   const popupRef = useRef<maplibregl.Popup | null>(null);
   modeRef.current = mode;
+  localeRef.current = locale;
 
   const geojson = useMemo(
     () => ({
@@ -196,7 +201,7 @@ export function ReportsHeatmap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: buildStyle(flavor),
+      style: buildStyle(flavor, localeRef.current),
       center: points.length > 0 && points.every((p) => p.region_pcode === "ML20") ? BAMAKO_CENTER : MALI_CENTER,
       zoom: points.length > 0 && points.every((p) => p.region_pcode === "ML20") ? BAMAKO_ZOOM : MALI_ZOOM,
       minZoom: 3.5,
@@ -216,24 +221,31 @@ export function ReportsHeatmap({
       const props = feature.properties as Record<string, unknown>;
       const coords = feature.geometry.coordinates as [number, number];
       const siteCode = String(props.site_code || "");
+      const loc = localeRef.current;
+      const numLocale = intlLocale(loc);
+      const isEnglish = loc === "en";
+      const totalCount = Number(props.count || 0).toLocaleString(numLocale);
+      const validatedCount = Number(props.validated || 0).toLocaleString(numLocale);
+      const rejectedCount = Number(props.rejected || 0).toLocaleString(numLocale);
+      const inProgressCount = (Number(props.to_review || 0) + Number(props.pending_supervision || 0)).toLocaleString(numLocale);
       const html = `
         <div style="font-family:inherit;font-size:12px;line-height:1.45;color:#0f172a;min-width:190px;">
           <div style="font-weight:700;margin-bottom:2px;">${escapeHtml(props.site_name)}</div>
           <div style="color:#475569;font-size:11px;margin-bottom:6px;">${escapeHtml(props.region_name)} · ${escapeHtml(siteCode)}</div>
           <div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:2px;">
-            <span>Total signalements</span><strong>${escapeHtml(props.count)}</strong>
+            <span>${isEnglish ? "Total reports" : "Total signalements"}</span><strong>${escapeHtml(totalCount)}</strong>
           </div>
           <div style="display:flex;justify-content:space-between;gap:12px;color:#15803d;">
-            <span>Validés</span><span>${escapeHtml(props.validated)}</span>
+            <span>${isEnglish ? "Validated" : "Validés"}</span><span>${escapeHtml(validatedCount)}</span>
           </div>
           <div style="display:flex;justify-content:space-between;gap:12px;color:#b91c1c;">
-            <span>Rejetés</span><span>${escapeHtml(props.rejected)}</span>
+            <span>${isEnglish ? "Rejected" : "Rejetés"}</span><span>${escapeHtml(rejectedCount)}</span>
           </div>
           <div style="display:flex;justify-content:space-between;gap:12px;color:#475569;margin-bottom:6px;">
-            <span>En cours</span><span>${Number(props.to_review || 0) + Number(props.pending_supervision || 0)}</span>
+            <span>${isEnglish ? "In progress" : "En cours"}</span><span>${escapeHtml(inProgressCount)}</span>
           </div>
           <a href="/?site=${encodeURIComponent(siteCode)}" style="display:inline-block;color:#146c43;font-weight:600;text-decoration:underline;">
-            Voir les dossiers →
+            ${isEnglish ? "View cases →" : "Voir les dossiers →"}
           </a>
         </div>
       `;
@@ -260,16 +272,19 @@ export function ReportsHeatmap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync style with app Light/Dark theme
+  // Sync style with app Light/Dark theme and interface language
   const prevFlavorRef = useRef(flavor);
+  const prevLocaleRef = useRef(locale);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || prevFlavorRef.current === flavor) return;
+    if (!map || (prevFlavorRef.current === flavor && prevLocaleRef.current === locale)) return;
     prevFlavorRef.current = flavor;
-    map.setStyle(buildStyle(flavor));
+    prevLocaleRef.current = locale;
+    popupRef.current?.remove();
+    map.setStyle(buildStyle(flavor, locale));
     map.once("style.load", () => applyLayers(map));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flavor]);
+  }, [flavor, locale]);
 
   // Sync GeoJSON & visibility mode
   useEffect(() => {
@@ -310,7 +325,7 @@ export function ReportsHeatmap({
             onClick={zoomNational}
             className="pointer-events-auto h-8 cursor-pointer rounded-lg border border-border bg-card/95 px-3 text-xs font-medium text-foreground shadow-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Tout le Mali
+            {tr("Tout le Mali", "All of Mali")}
           </button>
           <button
             type="button"
@@ -322,9 +337,9 @@ export function ReportsHeatmap({
         </div>
 
         <div className="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-sm">
-          {modeBtn("both", "Chaleur + Points")}
-          {modeBtn("heat", "Chaleur")}
-          {modeBtn("points", "Points")}
+          {modeBtn("both", tr("Chaleur + Points", "Heatmap + Points"))}
+          {modeBtn("heat", tr("Chaleur", "Heatmap"))}
+          {modeBtn("points", tr("Points", "Points"))}
         </div>
       </div>
 
@@ -332,15 +347,15 @@ export function ReportsHeatmap({
       {points.length === 0 ? (
         <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
           <div className="rounded-lg border border-border bg-card/95 px-4 py-2 text-xs text-muted-foreground shadow-sm">
-            Aucun signalement géolocalisé sur cette période.
+            {tr("Aucun signalement géolocalisé sur cette période.", "No geolocated reports during this period.")}
           </div>
         </div>
       ) : null}
 
       {/* Intensity legend */}
       <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-xs text-foreground shadow-sm">
-        <span className="text-muted-foreground">Densité :</span>
-        <span>Faible</span>
+        <span className="text-muted-foreground">{tr("Densité :", "Density:")}</span>
+        <span>{tr("Faible", "Low")}</span>
         <span
           aria-hidden
           className="h-2 w-24 rounded-full"
@@ -348,7 +363,7 @@ export function ReportsHeatmap({
             background: "linear-gradient(90deg, #38bdf8 0%, #facc15 45%, #f97316 72%, #dc2626 100%)",
           }}
         />
-        <span>Forte</span>
+        <span>{tr("Forte", "High")}</span>
       </div>
     </div>
   );

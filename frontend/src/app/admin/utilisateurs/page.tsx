@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dices, KeyRound, LockOpen, Pencil, Plus, ShieldOff, UserCheck, UserX } from "lucide-react";
 import { getStoredUser, ManagedUser, UserRole } from "@/lib/api";
-import { ROLE_OPTIONS, send, STATE_OPTIONS, useRoles, useUsers } from "@/lib/admin";
+import { getRoleOptions, getStateOptions, send, useRoles, useUsers } from "@/lib/admin";
+import { translateRole } from "@/lib/i18n";
 import { formatDate } from "@/lib/utils";
+import { useI18n } from "@/components/i18n-provider";
 import { useConfirm } from "@/components/admin/confirm-dialog";
 import { Column, DataTable, RowTitle } from "@/components/admin/data-table";
 import { ALL, FilterSelect, SelectField, TextField } from "@/components/admin/fields";
@@ -39,12 +41,13 @@ function PasswordField({
   onChange: (value: string) => void;
   error?: string;
 }) {
+  const { tr } = useI18n();
   return (
     <div className="flex items-start gap-2 sm:col-span-2">
       <TextField
         className="flex-1"
         name="password"
-        label="Mot de passe provisoire"
+        label={tr("Mot de passe provisoire", "Temporary password")}
         required
         minLength={8}
         autoComplete="off"
@@ -52,23 +55,28 @@ function PasswordField({
         value={value}
         onChange={onChange}
         error={error}
-        hint="8 caractères au moins. Notez-le maintenant : il ne sera plus affiché."
+        hint={tr(
+          "8 caractères au moins. Notez-le maintenant : il ne sera plus affiché.",
+          "At least 8 characters. Save it now: it will not be shown again."
+        )}
       />
       <Button size="lg" className="mt-[22px]" onClick={() => onChange(generatePassword())}>
         <Dices />
-        Générer
+        {tr("Générer", "Generate")}
       </Button>
     </div>
   );
 }
 
 export default function UsersPage() {
+  const { locale, tr } = useI18n();
   const queryClient = useQueryClient();
   const users = useUsers();
   const roles = useRoles();
   const roleOptions = roles.data?.length
-    ? roles.data.map((r) => ({ value: r.code, label: r.name }))
-    : ROLE_OPTIONS;
+    ? roles.data.map((r) => ({ value: r.code, label: translateRole(r.code, r.name, locale) }))
+    : getRoleOptions(locale);
+  const stateOptions = getStateOptions(locale);
   const [me] = useState(getStoredUser);
   const [role, setRole] = useState(ALL);
   const [state, setState] = useState(ALL);
@@ -84,62 +92,77 @@ export default function UsersPage() {
 
   async function setActive(user: ManagedUser, active: boolean) {
     await send("PATCH", `/auth/users/${user.id}/`, { is_active: active });
-    toast.success(active ? "Compte réactivé" : "Compte désactivé", { description: fullName(user) });
+    toast.success(
+      active ? tr("Compte réactivé", "Account reactivated") : tr("Compte désactivé", "Account deactivated"),
+      { description: fullName(user) }
+    );
     void refresh();
   }
 
   const columns: Column<ManagedUser>[] = [
     {
       key: "name",
-      header: "Nom",
+      header: tr("Nom", "Name"),
       sort: fullName,
       cell: (user) => (
         <RowTitle
-          title={user.id === me?.id ? `${fullName(user)} (vous)` : fullName(user)}
+          title={user.id === me?.id ? `${fullName(user)} (${tr("vous", "you")})` : fullName(user)}
           subtitle={user.username}
           onClick={() => form.show(user)}
         />
       ),
     },
-    { key: "role", header: "Rôle", sort: (user) => user.role_display, cell: (user) => user.role_display },
-    { key: "badge", header: "Matricule", sort: (user) => user.badge_number, cell: (user) => user.badge_number || "–" },
+    {
+      key: "role",
+      header: tr("Rôle", "Role"),
+      sort: (user) => translateRole(user.role, user.role_display, locale),
+      cell: (user) => translateRole(user.role, user.role_display, locale),
+    },
+    { key: "badge", header: tr("Matricule", "Badge ID"), sort: (user) => user.badge_number, cell: (user) => user.badge_number || "–" },
     {
       key: "totp",
       header: "2FA",
       cell: (user) =>
-        user.totp_confirmed ? <Status tone="ok">Configurée</Status> : <Status tone="warning">À configurer</Status>,
+        user.totp_confirmed ? (
+          <Status tone="ok">{tr("Configurée", "Configured")}</Status>
+        ) : (
+          <Status tone="warning">{tr("À configurer", "Pending setup")}</Status>
+        ),
     },
     {
       key: "state",
-      header: "État",
+      header: tr("État", "Status"),
       sort: (user) => (user.is_locked ? -1 : user.is_active ? 0 : 1),
       cell: (user) =>
         user.is_locked ? (
-          <Status tone="danger">Verrouillé</Status>
+          <Status tone="danger">{tr("Verrouillé", "Locked")}</Status>
         ) : user.is_active ? (
-          <Status tone="ok">Actif</Status>
+          <Status tone="ok">{tr("Actif", "Active")}</Status>
         ) : (
-          <Status tone="off">Désactivé</Status>
+          <Status tone="off">{tr("Désactivé", "Disabled")}</Status>
         ),
     },
     {
       key: "joined",
-      header: "Créé le",
+      header: tr("Créé le", "Created"),
       sort: (user) => user.date_joined,
       className: "whitespace-nowrap tabular-nums",
-      cell: (user) => formatDate(user.date_joined),
+      cell: (user) => formatDate(user.date_joined, locale),
     },
   ];
 
   return (
     <>
       <PageHeader
-        title="Utilisateurs"
-        description="Un compte n'est jamais supprimé, car le journal d'audit y fait référence : désactivez-le pour couper l'accès."
+        title={tr("Utilisateurs", "Users")}
+        description={tr(
+          "Un compte n'est jamais supprimé, car le journal d'audit y fait référence : désactivez-le pour couper l'accès.",
+          "Accounts are never deleted because the audit log references them: disable an account to revoke access."
+        )}
       >
         <Button variant="primary" onClick={() => form.show(null)}>
           <Plus />
-          Nouvel utilisateur
+          {tr("Nouvel utilisateur", "New user")}
         </Button>
       </PageHeader>
 
@@ -151,7 +174,7 @@ export default function UsersPage() {
         rowKey={(user) => user.id}
         rowLabel={fullName}
         searchText={(user) => `${fullName(user)} ${user.username} ${user.email} ${user.badge_number}`}
-        searchPlaceholder="Rechercher un utilisateur"
+        searchPlaceholder={tr("Rechercher un utilisateur", "Search users")}
         filtered={role !== ALL || state !== ALL}
         onResetFilters={() => {
           setRole(ALL);
@@ -159,28 +182,43 @@ export default function UsersPage() {
         }}
         filters={
           <>
-            <FilterSelect label="Rôle" allLabel="Tous les rôles" value={role} onChange={setRole} options={roleOptions} />
-            <FilterSelect label="État" allLabel="Tous les états" value={state} onChange={setState} options={STATE_OPTIONS} />
+            <FilterSelect
+              label={tr("Rôle", "Role")}
+              allLabel={tr("Tous les rôles", "All roles")}
+              value={role}
+              onChange={setRole}
+              options={roleOptions}
+            />
+            <FilterSelect
+              label={tr("État", "Status")}
+              allLabel={tr("Tous les états", "All statuses")}
+              value={state}
+              onChange={setState}
+              options={stateOptions}
+            />
           </>
         }
         actions={(user) => {
           const self = user.id === me?.id;
           return [
-            { value: "edit", label: "Modifier", icon: <Pencil />, onSelect: () => form.show(user) },
+            { value: "edit", label: tr("Modifier", "Edit"), icon: <Pencil />, onSelect: () => form.show(user) },
             ...(user.is_locked
               ? [
                   {
                     value: "unlock",
-                    label: "Déverrouiller le compte",
+                    label: tr("Déverrouiller le compte", "Unlock account"),
                     icon: <LockOpen />,
                     onSelect: () =>
                       confirm({
-                        title: "Déverrouiller ce compte ?",
-                        description: `Le compteur d'échecs de ${fullName(user)} sera remis à zéro.`,
-                        actionLabel: "Déverrouiller",
+                        title: tr("Déverrouiller ce compte ?", "Unlock this account?"),
+                        description: tr(
+                          `Le compteur d'échecs de ${fullName(user)} sera remis à zéro.`,
+                          `Failed login attempts for ${fullName(user)} will be reset to zero.`
+                        ),
+                        actionLabel: tr("Déverrouiller", "Unlock"),
                         run: async () => {
                           await send("POST", `/auth/users/${user.id}/unlock/`);
-                          toast.success("Compte déverrouillé", { description: fullName(user) });
+                          toast.success(tr("Compte déverrouillé", "Account unlocked"), { description: fullName(user) });
                           void refresh();
                         },
                       }),
@@ -189,7 +227,7 @@ export default function UsersPage() {
               : []),
             {
               value: "password",
-              label: "Changer le mot de passe",
+              label: tr("Changer le mot de passe", "Change password"),
               icon: <KeyRound />,
               onSelect: () => password.show(user),
             },
@@ -198,16 +236,22 @@ export default function UsersPage() {
               : [
                   {
                     value: "2fa",
-                    label: "Réinitialiser la 2FA",
+                    label: tr("Réinitialiser la 2FA", "Reset 2FA"),
                     icon: <ShieldOff />,
                     onSelect: () =>
                       confirm({
-                        title: "Réinitialiser la double authentification ?",
-                        description: `${fullName(user)} devra scanner un nouveau QR code à sa prochaine connexion. L'ancien code cessera de fonctionner.`,
-                        actionLabel: "Réinitialiser",
+                        title: tr("Réinitialiser la double authentification ?", "Reset two-factor authentication?"),
+                        description: tr(
+                          `${fullName(user)} devra scanner un nouveau QR code à sa prochaine connexion. L'ancien code cessera de fonctionner.`,
+                          `${fullName(user)} will need to scan a new QR code on their next sign-in. The previous code will stop working.`
+                        ),
+                        actionLabel: tr("Réinitialiser", "Reset"),
                         run: async () => {
                           await send("POST", `/auth/users/${user.id}/reset-2fa/`);
-                          toast.success("Double authentification réinitialisée", { description: fullName(user) });
+                          toast.success(
+                            tr("Double authentification réinitialisée", "Two-factor authentication reset"),
+                            { description: fullName(user) }
+                          );
                           void refresh();
                         },
                       }),
@@ -215,45 +259,56 @@ export default function UsersPage() {
                   user.is_active
                     ? {
                         value: "deactivate",
-                        label: "Désactiver le compte",
+                        label: tr("Désactiver le compte", "Disable account"),
                         icon: <UserX />,
                         destructive: true,
                         onSelect: () =>
                           confirm({
-                            title: "Désactiver ce compte ?",
-                            description: `${fullName(user)} perdra l'accès immédiatement. Vous pourrez réactiver le compte à tout moment.`,
-                            actionLabel: "Désactiver",
+                            title: tr("Désactiver ce compte ?", "Disable this account?"),
+                            description: tr(
+                              `${fullName(user)} perdra l'accès immédiatement. Vous pourrez réactiver le compte à tout moment.`,
+                              `${fullName(user)} will lose access immediately. You can reactivate the account at any time.`
+                            ),
+                            actionLabel: tr("Désactiver", "Disable"),
                             destructive: true,
                             run: () => setActive(user, false),
                           }),
                       }
                     : {
                         value: "activate",
-                        label: "Réactiver le compte",
+                        label: tr("Réactiver le compte", "Reactivate account"),
                         icon: <UserCheck />,
                         onSelect: () =>
                           void setActive(user, true).catch((error: Error) =>
-                            toast.error("Le compte n'a pas été réactivé", { description: error.message })
+                            toast.error(tr("Le compte n'a pas été réactivé", "Could not reactivate account"), {
+                              description: error.message,
+                            })
                           ),
                       },
                 ]),
           ];
         }}
-        emptyTitle="Aucun utilisateur"
-        emptyDescription="Créez un premier compte pour donner accès à la plateforme."
+        emptyTitle={tr("Aucun utilisateur", "No users")}
+        emptyDescription={tr(
+          "Créez un premier compte pour donner accès à la plateforme.",
+          "Create the first account to grant access to the platform."
+        )}
       />
 
       <FormDialog
         open={form.target.open}
         visit={form.target.visit}
         onOpenChange={form.setOpen}
-        title={editing ? fullName(editing) : "Nouvel utilisateur"}
+        title={editing ? fullName(editing) : tr("Nouvel utilisateur", "New user")}
         description={
           editing
-            ? `Identifiant : ${editing.username}`
-            : "À la première connexion, la personne scannera un QR code pour activer la double authentification."
+            ? tr(`Identifiant : ${editing.username}`, `Username: ${editing.username}`)
+            : tr(
+                "À la première connexion, la personne scannera un QR code pour activer la double authentification.",
+                "On first sign-in, the user will scan a QR code to enable two-factor authentication."
+              )
         }
-        submitLabel={editing ? "Enregistrer" : "Créer le compte"}
+        submitLabel={editing ? tr("Enregistrer", "Save") : tr("Créer le compte", "Create account")}
         fields={["username", "password", "first_name", "last_name", "email", "role", "badge_number"]}
         initial={{
           username: editing?.username ?? "",
@@ -274,7 +329,7 @@ export default function UsersPage() {
           } else {
             await send("POST", "/auth/users/", { ...common, role: nextRole, username, password: secret });
           }
-          toast.success(editing ? "Compte modifié" : "Compte créé", {
+          toast.success(editing ? tr("Compte modifié", "Account updated") : tr("Compte créé", "Account created"), {
             description: `${common.first_name} ${common.last_name}`,
           });
           void refresh();
@@ -282,19 +337,23 @@ export default function UsersPage() {
       >
         {({ values, errors, set }) => (
           <>
-            <TextField name="first_name" label="Prénom" required maxLength={150} value={values.first_name} onChange={(v) => set("first_name", v)} error={errors.first_name} />
-            <TextField name="last_name" label="Nom" required maxLength={150} value={values.last_name} onChange={(v) => set("last_name", v)} error={errors.last_name} />
+            <TextField name="first_name" label={tr("Prénom", "First name")} required maxLength={150} value={values.first_name} onChange={(v) => set("first_name", v)} error={errors.first_name} />
+            <TextField name="last_name" label={tr("Nom", "Last name")} required maxLength={150} value={values.last_name} onChange={(v) => set("last_name", v)} error={errors.last_name} />
             {editing ? null : (
-              <TextField name="username" label="Identifiant" required maxLength={150} autoComplete="off" spellCheck={false} hint="Sert à se connecter. Il ne pourra pas être modifié." value={values.username} onChange={(v) => set("username", v)} error={errors.username} />
+              <TextField name="username" label={tr("Identifiant", "Username")} required maxLength={150} autoComplete="off" spellCheck={false} hint={tr("Sert à se connecter. Il ne pourra pas être modifié.", "Used to sign in. Cannot be changed later.")} value={values.username} onChange={(v) => set("username", v)} error={errors.username} />
             )}
-            <TextField name="badge_number" label="Matricule" maxLength={40} value={values.badge_number} onChange={(v) => set("badge_number", v)} error={errors.badge_number} />
-            <TextField name="email" label="Adresse e-mail" type="email" autoComplete="off" value={values.email} onChange={(v) => set("email", v)} error={errors.email} />
+            <TextField name="badge_number" label={tr("Matricule", "Badge ID")} maxLength={40} value={values.badge_number} onChange={(v) => set("badge_number", v)} error={errors.badge_number} />
+            <TextField name="email" label={tr("Adresse e-mail", "Email address")} type="email" autoComplete="off" value={values.email} onChange={(v) => set("email", v)} error={errors.email} />
             <SelectField
               name="role"
-              label="Rôle"
+              label={tr("Rôle", "Role")}
               required
               disabled={Boolean(editing) && editing?.id === me?.id}
-              hint={editing && editing.id === me?.id ? "Un autre administrateur doit changer votre rôle." : undefined}
+              hint={
+                editing && editing.id === me?.id
+                  ? tr("Un autre administrateur doit changer votre rôle.", "Another administrator must change your role.")
+                  : undefined
+              }
               value={values.role}
               onChange={(v) => set("role", v)}
               options={roleOptions}
@@ -311,20 +370,23 @@ export default function UsersPage() {
         open={password.target.open}
         visit={password.target.visit}
         onOpenChange={password.setOpen}
-        title="Changer le mot de passe"
+        title={tr("Changer le mot de passe", "Change password")}
         description={
           password.target.record
-            ? `Pour ${fullName(password.target.record)}. Ses sessions ouvertes seront fermées : il faudra se reconnecter avec ce mot de passe.`
+            ? tr(
+                `Pour ${fullName(password.target.record)}. Ses sessions ouvertes seront fermées : il faudra se reconnecter avec ce mot de passe.`,
+                `For ${fullName(password.target.record)}. Active sessions will be closed and they will need to sign in again with this password.`
+              )
             : undefined
         }
-        submitLabel="Changer le mot de passe"
+        submitLabel={tr("Changer le mot de passe", "Change password")}
         fields={["password"]}
         initial={{ password: "" }}
         onSubmit={async (values) => {
           const user = password.target.record;
           if (!user) return;
           await send("POST", `/auth/users/${user.id}/reset-password/`, values);
-          toast.success("Mot de passe changé", { description: fullName(user) });
+          toast.success(tr("Mot de passe changé", "Password changed"), { description: fullName(user) });
           void refresh();
         }}
       >

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
+import { intlLocale, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/keyframery/button";
 import { Panel } from "@/components/display";
@@ -38,6 +40,8 @@ export function Legend({ series }: { series: Series[] }) {
 }
 
 function StackTable({ rows, series, heading }: { rows: StackRow[]; series: Series[]; heading: string }) {
+  const { locale, tr } = useI18n();
+  const numLocale = intlLocale(locale);
   return (
     <div className="max-h-72 overflow-auto rounded-md border">
       <table className="w-full text-[13px] tabular-nums">
@@ -49,7 +53,7 @@ function StackTable({ rows, series, heading }: { rows: StackRow[]; series: Serie
                 {s.label}
               </th>
             ))}
-            <th className="px-3 py-2 text-right font-medium">Total</th>
+            <th className="px-3 py-2 text-right font-medium">{tr("Total", "Total")}</th>
           </tr>
         </thead>
         <tbody className="divide-y">
@@ -58,10 +62,10 @@ function StackTable({ rows, series, heading }: { rows: StackRow[]; series: Serie
               <th className="px-3 py-1.5 text-left font-normal whitespace-nowrap">{row.title}</th>
               {series.map((s) => (
                 <td key={s.key} className="px-3 py-1.5 text-right">
-                  {row.counts[s.key] ?? 0}
+                  {(row.counts[s.key] ?? 0).toLocaleString(numLocale)}
                 </td>
               ))}
-              <td className="px-3 py-1.5 text-right font-medium">{total(row, series)}</td>
+              <td className="px-3 py-1.5 text-right font-medium">{total(row, series).toLocaleString(numLocale)}</td>
             </tr>
           ))}
         </tbody>
@@ -71,6 +75,8 @@ function StackTable({ rows, series, heading }: { rows: StackRow[]; series: Serie
 }
 
 function Readout({ row, series, className, style }: { row: StackRow; series: Series[]; className?: string; style?: React.CSSProperties }) {
+  const { locale } = useI18n();
+  const numLocale = intlLocale(locale);
   return (
     <div
       aria-hidden
@@ -81,7 +87,7 @@ function Readout({ row, series, className, style }: { row: StackRow; series: Ser
       {series.map((s) => (
         <p key={s.key} className="flex items-center gap-2 leading-5">
           <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
-          <span className="min-w-5 text-right font-semibold tabular-nums">{row.counts[s.key] ?? 0}</span>
+          <span className="min-w-5 text-right font-semibold tabular-nums">{(row.counts[s.key] ?? 0).toLocaleString(numLocale)}</span>
           <span className="text-muted-foreground">{s.label}</span>
         </p>
       ))}
@@ -89,8 +95,10 @@ function Readout({ row, series, className, style }: { row: StackRow; series: Ser
   );
 }
 
-const describe = (row: StackRow, series: Series[]) =>
-  `${row.title} : ${series.map((s) => `${s.label} ${row.counts[s.key] ?? 0}`).join(", ")}`;
+const describe = (row: StackRow, series: Series[], locale: Locale) =>
+  `${row.title}${locale === "en" ? ":" : " :"} ${series
+    .map((s) => `${s.label} ${(row.counts[s.key] ?? 0).toLocaleString(intlLocale(locale))}`)
+    .join(", ")}`;
 
 /** Clean steps in whole numbers: there is no half report. */
 function axisTicks(max: number) {
@@ -119,6 +127,7 @@ export function StackPanel({
   form: "columns" | "bars";
   className?: string;
 }) {
+  const { tr } = useI18n();
   const [table, setTable] = useState(false);
   const hasData = rows.some((row) => total(row, series) > 0);
   return (
@@ -129,7 +138,7 @@ export function StackPanel({
       action={
         hasData ? (
           <Button size="sm" variant="ghost" aria-pressed={table} onClick={() => setTable((shown) => !shown)}>
-            {table ? "Voir le graphique" : "Voir le tableau"}
+            {table ? tr("Voir le graphique", "View chart") : tr("Voir le tableau", "View table")}
           </Button>
         ) : null
       }
@@ -149,6 +158,7 @@ export function StackPanel({
 }
 
 function Columns({ rows, series }: { rows: StackRow[]; series: Series[] }) {
+  const { locale } = useI18n();
   const [active, setActive] = useState<number | null>(null);
   const ticks = axisTicks(Math.max(...rows.map((row) => total(row, series))));
   const top = ticks[ticks.length - 1];
@@ -161,7 +171,7 @@ function Columns({ rows, series }: { rows: StackRow[]; series: Series[] }) {
       <div aria-hidden className="relative h-52 w-6 shrink-0 tabular-nums">
         {ticks.map((tick) => (
           <span key={tick} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${(tick / top) * 100}%` }}>
-            {tick}
+            {tick.toLocaleString(intlLocale(locale))}
           </span>
         ))}
       </div>
@@ -183,7 +193,7 @@ function Columns({ rows, series }: { rows: StackRow[]; series: Series[] }) {
                   <div
                     role="img"
                     tabIndex={0}
-                    aria-label={describe(row, series)}
+                    aria-label={describe(row, series, locale)}
                     onPointerEnter={() => setActive(index)}
                     onPointerDown={() => setActive(index)}
                     onFocus={() => setActive(index)}
@@ -228,6 +238,7 @@ function Columns({ rows, series }: { rows: StackRow[]; series: Series[] }) {
 }
 
 function StackBars({ rows, series }: { rows: StackRow[]; series: Series[] }) {
+  const { locale } = useI18n();
   const [active, setActive] = useState<string | null>(null);
   const max = Math.max(...rows.map((row) => total(row, series)));
   return (
@@ -239,7 +250,7 @@ function StackBars({ rows, series }: { rows: StackRow[]; series: Series[] }) {
             <div
               role="img"
               tabIndex={0}
-              aria-label={describe(row, series)}
+              aria-label={describe(row, series, locale)}
               onPointerEnter={() => setActive(row.key)}
               onPointerLeave={() => setActive(null)}
               onPointerDown={() => setActive(row.key)}
@@ -252,7 +263,7 @@ function StackBars({ rows, series }: { rows: StackRow[]; series: Series[] }) {
             >
               <div className="mb-1 flex justify-between gap-3">
                 <span className="truncate">{row.label}</span>
-                <span className="font-medium tabular-nums">{total(row, series)}</span>
+                <span className="font-medium tabular-nums">{total(row, series).toLocaleString(intlLocale(locale))}</span>
               </div>
               <div className="flex h-2.5 gap-0.5" style={{ width: `${(total(row, series) / max) * 100}%` }}>
                 {parts.map((s, i) => (
@@ -286,6 +297,8 @@ export function SharePanel({
   counts: Record<string, number>;
   empty: string;
 }) {
+  const { locale } = useI18n();
+  const numLocale = intlLocale(locale);
   const whole = series.reduce((sum, s) => sum + (counts[s.key] ?? 0), 0);
   return (
     <Panel title={title} description={description}>
@@ -301,14 +314,19 @@ export function SharePanel({
               ))}
           </div>
           <dl className="mt-3 divide-y text-[13px]">
-            {series.map((s) => (
-              <div key={s.key} className="flex items-center gap-2 py-2">
-                <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: s.color }} />
-                <dt className="flex-1">{s.label}</dt>
-                <dd className="font-medium tabular-nums">{counts[s.key] ?? 0}</dd>
-                <dd className="w-12 text-right text-muted-foreground tabular-nums">{share(counts[s.key] ?? 0, whole)} %</dd>
-              </div>
-            ))}
+            {series.map((s) => {
+              const pct = share(counts[s.key] ?? 0, whole);
+              return (
+                <div key={s.key} className="flex items-center gap-2 py-2">
+                  <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: s.color }} />
+                  <dt className="flex-1">{s.label}</dt>
+                  <dd className="font-medium tabular-nums">{(counts[s.key] ?? 0).toLocaleString(numLocale)}</dd>
+                  <dd className="w-12 text-right text-muted-foreground tabular-nums">
+                    {locale === "en" ? `${pct}%` : `${pct} %`}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </>
       )}
@@ -330,9 +348,17 @@ export function RankPanel({
   items: { label: string; hint?: string; count: number }[];
   empty: string;
 }) {
+  const { locale, tr } = useI18n();
   const rest = items.slice(MAX_BARS);
   const rows = rest.length
-    ? [...items.slice(0, MAX_BARS), { label: `Autres (${rest.length})`, hint: undefined, count: rest.reduce((sum, item) => sum + item.count, 0) }]
+    ? [
+        ...items.slice(0, MAX_BARS),
+        {
+          label: tr(`Autres (${rest.length})`, `Others (${rest.length})`),
+          hint: undefined,
+          count: rest.reduce((sum, item) => sum + item.count, 0),
+        },
+      ]
     : items;
   const max = Math.max(1, ...rows.map((item) => item.count));
   return (
@@ -348,7 +374,7 @@ export function RankPanel({
                   {item.label}
                   {item.hint ? <span className="ml-2 text-xs text-muted-foreground">{item.hint}</span> : null}
                 </span>
-                <span className="font-medium tabular-nums">{item.count}</span>
+                <span className="font-medium tabular-nums">{item.count.toLocaleString(intlLocale(locale))}</span>
               </div>
               <span
                 aria-hidden

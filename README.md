@@ -12,9 +12,9 @@
 
 Verbalis est un prototype **open source** et **auto-hébergé** de **surveillance routière assistée par IA** et de **lecture automatique de plaques d'immatriculation (LAPI / ALPR)** conçu pour le Mali. Il analyse des vidéos de circulation **sur processeur uniquement (CPU via ONNX Runtime, sans GPU et sans dépendance AGPL-3.0 / Ultralytics)**, repère les infractions (moto sans casque, feu rouge, sens interdit), lit la plaque et prépare un dossier avec ses preuves verrouillées. **Un agent humain décide toujours** (*human-in-the-loop*) : aucune sanction n'est automatique.
 
-> **In English:** Verbalis is an open-source, self-hosted AI traffic violation detection and ALPR/ANPR road-safety prototype for Mali. It runs on CPU via ONNX Runtime (MIT / Apache 2.0, zero AGPL / no Ultralytics), detects helmet, red-light, and wrong-way violations, reads license plates, and builds tamper-evident case files for mandatory human review. **[Read the full English README →](README.en.md)** · **[Live overview (EN)](https://verbalis-system.vercel.app/en)**
+> **In English:** Verbalis is an open-source, self-hosted AI traffic violation detection and ALPR/ANPR road-safety prototype for Mali. It runs on CPU via ONNX Runtime (MIT / Apache 2.0, zero AGPL / no Ultralytics), detects helmet, red-light, and wrong-way violations, reads license plates, and builds tamper-evident case files for mandatory human review. **[Read the full English README →](README.en.md)** · **[Live overview (EN)](https://verbalis-system.vercel.app)**
 
-**Voir la présentation en ligne : [verbalis-system.vercel.app](https://verbalis-system.vercel.app)** ([English version](https://verbalis-system.vercel.app/en))
+**Voir la présentation en ligne : [verbalis-system.vercel.app/fr](https://verbalis-system.vercel.app/fr)** ([English version](https://verbalis-system.vercel.app))
 
 ![Dossier d'infraction Verbalis : détection IA, lecture de plaque LAPI/ALPR, preuves et décision de l'agent](docs/images/dossier.png)
 

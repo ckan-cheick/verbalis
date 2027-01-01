@@ -22,7 +22,7 @@ const META: Record<
       "Surveillance routière IA open source (Mali) : détection casque, feu rouge, sens interdit et lecture de plaques (LAPI/ALPR) sur CPU. Un agent décide toujours.",
     ogLocale: "fr_ML",
     alternateLocale: ["fr_FR", "en_US"],
-    canonical: "/",
+    canonical: "/fr",
     keywords: [
       "Verbalis",
       "surveillance routière IA",
@@ -55,7 +55,7 @@ const META: Record<
       "Open-source AI road-safety prototype for Mali: CPU-only ONNX helmet, red-light & wrong-way detection, ALPR plate reading, WORM evidence, mandatory human review.",
     ogLocale: "en_US",
     alternateLocale: ["fr_ML", "fr_FR"],
-    canonical: "/en",
+    canonical: "/",
     keywords: [
       "Verbalis",
       "open source traffic violation detection",
@@ -98,8 +98,8 @@ export function getMetadata(locale: Locale): Metadata {
     alternates: {
       canonical: m.canonical,
       languages: {
-        fr: "/",
-        en: "/en",
+        en: "/",
+        fr: "/fr",
         "x-default": "/",
       },
     },
@@ -141,7 +141,7 @@ export function getMetadata(locale: Locale): Metadata {
 
 export function getStructuredData(locale: Locale) {
   const m = META[locale];
-  const pageUrl = locale === "en" ? `${SITE_URL}/en` : SITE_URL;
+  const pageUrl = locale === "fr" ? `${SITE_URL}/fr` : SITE_URL;
   const isEn = locale === "en";
 
   return {
@@ -152,7 +152,7 @@ export function getStructuredData(locale: Locale) {
         "@id": `${SITE_URL}/#website`,
         name: "Verbalis",
         url: SITE_URL,
-        inLanguage: ["fr", "en"],
+        inLanguage: ["en", "fr"],
         description: m.description,
         publisher: { "@id": `${SITE_URL}/#author` },
       },

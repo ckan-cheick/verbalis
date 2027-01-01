@@ -11,11 +11,14 @@ import { CameraLivePlayer } from "@/components/camera-live-modal";
 import { DetailList, DossierStatus, Notice, Panel, Plate, Tag, Thumbnail } from "@/components/display";
 import { Button } from "@/components/keyframery/button";
 import { Skeleton } from "@/components/keyframery/skeleton";
+import { useI18n } from "@/components/i18n-provider";
 import { useCameras } from "@/lib/admin";
 import { apiFetch, CameraInfo, DossierListItem, getStoredUser, hasPermission } from "@/lib/api";
+import { translateCameraRole, translateInfraction, translateInfractionShort } from "@/lib/i18n";
 import { formatDate, formatPct } from "@/lib/utils";
 
 export default function CameraDetailPage() {
+  const { locale, tr } = useI18n();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const user = getStoredUser();
@@ -50,7 +53,7 @@ export default function CameraDetailPage() {
         className="inline-flex items-center gap-1.5 rounded text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft className="size-3.5" />
-        Territoire et caméras
+        {tr("Territoire et caméras", "Territory & cameras")}
       </Link>
       {isAdmin ? (
         <Link
@@ -58,7 +61,7 @@ export default function CameraDetailPage() {
           className="inline-flex items-center gap-1.5 rounded text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Settings2 className="size-3.5" />
-          Administration des caméras
+          {tr("Administration des caméras", "Camera administration")}
         </Link>
       ) : null}
     </div>
@@ -70,9 +73,9 @@ export default function CameraDetailPage() {
         {back}
         {cameraQuery.error ? (
           <div role="alert" className="rounded-lg border p-6 text-sm">
-            <p className="font-medium">La caméra n&apos;a pas pu être chargée.</p>
+            <p className="font-medium">{tr("La caméra n'a pas pu être chargée.", "The camera could not be loaded.")}</p>
             <p className="mt-1 mb-4 text-muted-foreground">{cameraQuery.error.message}</p>
-            <Button onClick={() => void cameraQuery.refetch()}>Réessayer</Button>
+            <Button onClick={() => void cameraQuery.refetch()}>{tr("Réessayer", "Retry")}</Button>
           </div>
         ) : (
           <div aria-busy className="space-y-4">
@@ -99,7 +102,7 @@ export default function CameraDetailPage() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h1 className="text-xl font-semibold tracking-tight">{camera.code}</h1>
             <Status tone={camera.is_active ? "ok" : "off"}>
-              {camera.is_active ? "Active" : "Désactivée"}
+              {camera.is_active ? tr("Active", "Active") : tr("Désactivée", "Disabled")}
             </Status>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -113,14 +116,14 @@ export default function CameraDetailPage() {
           {isAdmin ? (
             <Button render={<Link href={`/cameras/${camera.id}/feu-rouge`} />}>
               <TrafficCone />
-              Tracer les zones
+              {tr("Tracer les zones", "Draw zones")}
             </Button>
           ) : null}
           {cameraOptions.length > 1 ? (
             <div className="w-full sm:w-72">
               <SelectField
                 name="switch_camera"
-                label="Changer de caméra"
+                label={tr("Changer de caméra", "Switch camera")}
                 value={String(camera.id)}
                 onChange={(nextId) => {
                   if (nextId && nextId !== String(camera.id)) {
@@ -138,13 +141,16 @@ export default function CameraDetailPage() {
 
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <Panel
-          title="Dossiers récents de cette caméra"
-          description="L'IA signale uniquement : chaque dossier est vérifié manuellement par un agent."
+          title={tr("Dossiers récents de cette caméra", "Recent cases from this camera")}
+          description={tr(
+            "L'IA signale uniquement : chaque dossier est vérifié manuellement par un agent.",
+            "AI flags only: every case is manually reviewed by an officer."
+          )}
           flush
         >
           {recentDossiers.length === 0 ? (
             <div className="p-4">
-              <Notice>Aucun dossier enregistré pour cette caméra pour le moment.</Notice>
+              <Notice>{tr("Aucun dossier enregistré pour cette caméra pour le moment.", "No cases recorded for this camera yet.")}</Notice>
             </div>
           ) : (
             <ul className="divide-y text-[13px]">
@@ -165,8 +171,13 @@ export default function CameraDetailPage() {
                       <DossierStatus status={dossier.status} label={dossier.status_display} />
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      {dossier.infraction_type_label || dossier.category_display} ·{" "}
-                      {formatDate(dossier.event_timestamp)} · Score IA {formatPct(dossier.helmet_no_helmet_score)}
+                      {translateInfraction(
+                        dossier.infraction_type_code,
+                        dossier.infraction_type_label || dossier.category_display,
+                        locale
+                      )}{" "}
+                      · {formatDate(dossier.event_timestamp, locale)} · {tr("Score IA", "AI score")}{" "}
+                      {formatPct(dossier.helmet_no_helmet_score, locale)}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
@@ -174,7 +185,10 @@ export default function CameraDetailPage() {
                     {dossier.plate_match_status === "EXACT" && dossier.document_alerts?.length > 0 ? (
                       <span className="mt-1 block text-xs whitespace-nowrap">
                         <Status tone="danger">
-                          {dossier.document_alerts.length} doc{dossier.document_alerts.length > 1 ? "s" : ""} non conforme{dossier.document_alerts.length > 1 ? "s" : ""}
+                          {tr(
+                            `${dossier.document_alerts.length} doc${dossier.document_alerts.length > 1 ? "s" : ""} non conforme${dossier.document_alerts.length > 1 ? "s" : ""}`,
+                            `${dossier.document_alerts.length} non-compliant doc${dossier.document_alerts.length > 1 ? "s" : ""}`
+                          )}
                         </Status>
                       </span>
                     ) : null}
@@ -185,43 +199,49 @@ export default function CameraDetailPage() {
           )}
         </Panel>
 
-        <Panel title="Informations techniques">
+        <Panel title={tr("Informations techniques", "Technical details")}>
           <DetailList
             items={[
-              { label: "Site", value: camera.site_name || "Sans site" },
+              { label: tr("Site", "Site"), value: camera.site_name || tr("Sans site", "No site") },
               {
-                label: "Localisation",
+                label: tr("Localisation", "Location"),
                 value:
                   [camera.region_name, camera.circonscription_name, camera.locality_label]
                     .filter(Boolean)
                     .join(", ") || "—",
               },
-              { label: "Adresse", value: camera.address_label || "—" },
-              { label: "Montage", value: camera.camera_role_display },
-              { label: "Sens filmé", value: camera.direction || "—" },
-              { label: "Cadence nominale", value: `${camera.fps_nominal} images/s` },
+              { label: tr("Adresse", "Address"), value: camera.address_label || "—" },
               {
-                label: "Coordonnées GPS",
+                label: tr("Montage", "Camera role"),
+                value: translateCameraRole(camera.camera_role, camera.camera_role_display, locale),
+              },
+              { label: tr("Sens filmé", "Direction"), value: camera.direction || "—" },
+              {
+                label: tr("Cadence nominale", "Nominal frame rate"),
+                value: tr(`${camera.fps_nominal} images/s`, `${camera.fps_nominal} fps`),
+              },
+              {
+                label: tr("Coordonnées GPS", "GPS coordinates"),
                 value: `${camera.latitude.toFixed(5)}, ${camera.longitude.toFixed(5)}`,
               },
               {
-                label: "Flux configuré",
+                label: tr("Flux configuré", "Configured stream"),
                 value: (
                   <span className="font-mono text-xs break-all">
-                    {camera.stream_url || "Non configuré"}
+                    {camera.stream_url || tr("Non configuré", "Not configured")}
                   </span>
                 ),
               },
               {
-                label: "Infractions",
+                label: tr("Infractions", "Violations"),
                 value: camera.infraction_types.length ? (
                   <span className="flex flex-wrap gap-1">
                     {camera.infraction_types.map((inf) => (
-                      <Tag key={inf.code}>{inf.short_label}</Tag>
+                      <Tag key={inf.code}>{translateInfractionShort(inf.code, inf.short_label, locale)}</Tag>
                     ))}
                   </span>
                 ) : (
-                  "Aucune"
+                  tr("Aucune", "None")
                 ),
               },
             ]}

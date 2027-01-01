@@ -3,14 +3,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { HoverZoom } from "@/components/dossier/hover-zoom";
+import { useI18n } from "@/components/i18n-provider";
 import { Button } from "@/components/keyframery/button";
 import { SegmentedControl, SegmentedControlItem } from "@/components/keyframery/segmented-control";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@/components/keyframery/slider";
+import type { Locale } from "@/lib/i18n";
 
-const seconds = (value: number) => `${value.toFixed(2).replace(".", ",")} s`;
+const seconds = (value: number, locale: Locale) =>
+  locale === "en" ? `${value.toFixed(2)}s` : `${value.toFixed(2).replace(".", ",")} s`;
 
 /** The clip around the event, read image by image. */
 export function ClipPlayer({ src, fps, before, after }: { src: string; fps: number; before: number; after: number }) {
+  const { locale, tr } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -81,35 +85,40 @@ export function ClipPlayer({ src, fps, before, after }: { src: string; fps: numb
           <SliderControl>
             <SliderTrack>
               <SliderIndicator />
-              <SliderThumb aria-label="Position dans l'extrait" />
+              <SliderThumb aria-label={tr("Position dans l'extrait", "Position in clip")} />
             </SliderTrack>
           </SliderControl>
         </Slider>
         <div className="mt-1 flex justify-between px-2 text-xs text-muted-foreground tabular-nums">
-          <span>{seconds(before)} avant</span>
+          <span>{tr(`${seconds(before, locale)} avant`, `${seconds(before, locale)} before`)}</span>
           <span className="text-foreground">
-            Image {Math.round(time * fps)}, {seconds(time)} sur {seconds(duration)}
+            {tr(
+              `Image ${Math.round(time * fps)}, ${seconds(time, locale)} sur ${seconds(duration, locale)}`,
+              `Frame ${Math.round(time * fps)}, ${seconds(time, locale)} of ${seconds(duration, locale)}`
+            )}
           </span>
-          <span>{seconds(after)} après</span>
+          <span>{tr(`${seconds(after, locale)} après`, `${seconds(after, locale)} after`)}</span>
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5">
-          <Button size="icon" aria-label="Image précédente" onClick={() => step(-1)}>
+          <Button size="icon" aria-label={tr("Image précédente", "Previous frame")} onClick={() => step(-1)}>
             <ChevronLeft />
           </Button>
           <Button onClick={toggle} className="min-w-24">
             {playing ? <Pause /> : <Play />}
-            {playing ? "Pause" : "Lecture"}
+            {playing ? tr("Pause", "Pause") : tr("Lecture", "Play")}
           </Button>
-          <Button size="icon" aria-label="Image suivante" onClick={() => step(1)}>
+          <Button size="icon" aria-label={tr("Image suivante", "Next frame")} onClick={() => step(1)}>
             <ChevronRight />
           </Button>
-          <span className="ml-2 text-xs text-muted-foreground max-md:hidden">Clavier : espace, ← et →</span>
+          <span className="ml-2 text-xs text-muted-foreground max-md:hidden">
+            {tr("Clavier : espace, ← et →", "Keyboard: Space, ← and →")}
+          </span>
         </div>
         <SegmentedControl
-          aria-label="Vitesse de lecture"
+          aria-label={tr("Vitesse de lecture", "Playback speed")}
           value={rate}
           onValueChange={(next) => {
             if (!next) return;
@@ -117,8 +126,8 @@ export function ClipPlayer({ src, fps, before, after }: { src: string; fps: numb
             if (videoRef.current) videoRef.current.playbackRate = Number(next);
           }}
         >
-          <SegmentedControlItem value="0.25">0,25×</SegmentedControlItem>
-          <SegmentedControlItem value="0.5">0,5×</SegmentedControlItem>
+          <SegmentedControlItem value="0.25">{locale === "en" ? "0.25×" : "0,25×"}</SegmentedControlItem>
+          <SegmentedControlItem value="0.5">{locale === "en" ? "0.5×" : "0,5×"}</SegmentedControlItem>
           <SegmentedControlItem value="1">1×</SegmentedControlItem>
         </SegmentedControl>
       </div>

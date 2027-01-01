@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -22,6 +23,7 @@ export interface ConfirmRequest {
 
 /** Returns the dialog to render and the function that opens it. */
 export function useConfirm(): [React.ReactNode, (request: ConfirmRequest) => void] {
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
   const [error, setError] = useState("");
@@ -40,7 +42,7 @@ export function useConfirm(): [React.ReactNode, (request: ConfirmRequest) => voi
           </p>
         ) : null}
         <AlertDialogFooter>
-          <AlertDialogClose>Annuler</AlertDialogClose>
+          <AlertDialogClose>{tr("Annuler", "Cancel")}</AlertDialogClose>
           <AlertDialogClose
             variant={request?.destructive ? "destructive" : "primary"}
             action={async () => {
@@ -48,7 +50,7 @@ export function useConfirm(): [React.ReactNode, (request: ConfirmRequest) => voi
               try {
                 await request?.run();
               } catch (reason) {
-                setError(reason instanceof Error ? reason.message : "L'opération a échoué.");
+                setError(reason instanceof Error ? reason.message : tr("L'opération a échoué.", "The operation failed."));
                 throw reason;
               }
             }}
